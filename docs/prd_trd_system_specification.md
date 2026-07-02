@@ -73,6 +73,12 @@ BehaviorEdge utilizes a decoupled client-server hybrid architecture:
        └─► XLSX / SheetJS (Local Binary Dhan Spreadsheet Parsers)
 ```
 
+### 1.1 Deployment & Hosting Architecture (Supabase + Render + Vercel)
+* **Frontend Web Application**: Hosted on **Vercel** (`behavior-edge.vercel.app`).
+* **Backend API Server**: Hosted on **Render** (`behavioredge.onrender.com` or custom domain) on the Python/Uvicorn runtime.
+* **Database (PostgreSQL)**: Hosted on a managed **Supabase Postgres** instance (Mumbai region `ap-south-1`). Connections from the Render backend are routed through Supabase's **Supavisor Transaction Pooler** (port `6543`) with SQLAlchemy `NullPool` to prevent connection exhaustion.
+* **Authentication**: Managed via **Supabase Auth** (dynamic JWKS token validation) with fallback symmetric decoding via `SUPABASE_JWT_SECRET`.
+
 ---
 
 ### 2. Comprehensive Database Schema Dictionary

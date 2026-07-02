@@ -32,6 +32,11 @@ graph TD
   * `profile.py`: Profile updates, location/twitter metadata, and static avatar file uploads.
   * `scoring.py`: Algorithmic evaluation of discipline score, Risk Discipline Index (RDI), Emotional Volatility Index (EVI), and cognitive biases.
 
+### 3. Production Hosting & Deployment
+* **Frontend Client**: Hosted on **Vercel** (`behavior-edge.vercel.app`).
+* **Backend API Server**: Hosted on **Render** (`behavioredge.onrender.com`), Python/Uvicorn runtime.
+* **Database**: Hosted on **Supabase Postgres** (Mumbai region `ap-south-1`) via Transaction Pooler (`port: 6543`).
+
 ---
 
 ## 🗄️ Database Models & Relationships
