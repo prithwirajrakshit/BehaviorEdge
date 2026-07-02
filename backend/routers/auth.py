@@ -383,4 +383,26 @@ def reset_password(data: ResetPassword, db: Session = Depends(get_db)):
     user.password_hash = hash_password(data.new_password)
     db.commit()
 
+    # Update password in Supabase Auth if service role key is configured
+    SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+    SUPABASE_URL = os.getenv("SUPABASE_URL", "https://ltipnuvqntfgoixdahgy.supabase.co")
+    if user.supabase_id and SUPABASE_SERVICE_ROLE_KEY:
+        import httpx
+        import logging
+        logger = logging.getLogger("auth")
+        try:
+            admin_url = f"{SUPABASE_URL.rstrip('/')}/auth/v1/admin/users/{user.supabase_id}"
+            headers = {
+                "apikey": SUPABASE_SERVICE_ROLE_KEY,
+                "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
+                "Content-Type": "application/json"
+            }
+            r = httpx.put(admin_url, headers=headers, json={"password": data.new_password}, timeout=5.0)
+            if r.status_code != 200:
+                logger.error(f"Failed to update password in Supabase Auth: {r.status_code} - {r.text}")
+            else:
+                logger.info(f"Successfully updated password in Supabase Auth for user {user.email}")
+        except Exception as e:
+            logger.error(f"Error calling Supabase Admin API to reset password: {e}")
+
     return {"message": "Password reset successful"}
