@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.orm import Session
 from database import get_db
 from models import User, Rule
-from schemas import UserCreate, UserLogin, Token, ForgotPassword, VerifyOtp, ResetPassword, GoogleLoginRequest
+from schemas import UserCreate, UserLogin, Token, ForgotPassword, VerifyOtp, ResetPassword, GoogleLoginRequest, UsernameLookupResponse
 from passlib.context import CryptContext
 from jose import jwt
 from dotenv import load_dotenv
@@ -406,3 +406,11 @@ def reset_password(data: ResetPassword, db: Session = Depends(get_db)):
             logger.error(f"Error calling Supabase Admin API to reset password: {e}")
 
     return {"message": "Password reset successful"}
+
+@router.get("/email-by-username/{username}", response_model=UsernameLookupResponse)
+def get_email_by_username(username: str, db: Session = Depends(get_db)):
+    """Retrieve registered email for a given username (case-insensitive)."""
+    user = db.query(User).filter(User.username.ilike(username)).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="No account found with this username")
+    return {"email": user.email}

@@ -61,6 +61,9 @@ class ResetPassword(BaseModel):
     reset_token: str
     new_password: ShortStr
 
+class UsernameLookupResponse(BaseModel):
+    email: str
+
 class UserOut(BaseModel):
     id: int
     username: str

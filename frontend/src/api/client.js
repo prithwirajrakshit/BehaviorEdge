@@ -3,7 +3,7 @@ import axios from 'axios'
 export const API_BASE = import.meta.env.VITE_API_BASE || (
   typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
     ? 'http://localhost:8000'
-    : 'https://behavioredge-production.up.railway.app'
+    : 'https://behavioredge.onrender.com'
 )
 
 const api = axios.create({ baseURL: API_BASE })
@@ -23,6 +23,7 @@ export const googleLogin = (data) => api.post('/auth/google-login', data)
 export const forgotPassword = (data) => api.post('/auth/forgot-password', data)
 export const verifyOtp = (data) => api.post('/auth/verify-otp', data)
 export const resetPassword = (data) => api.post('/auth/reset-password', data)
+export const lookupEmailByUsername = (username) => api.get(`/auth/email-by-username/${username}`)
 
 // Profile
 export const getProfile = () => api.get('/profile/')

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { forgotPassword, verifyOtp, resetPassword } from '../api/client'
+import { forgotPassword, verifyOtp, resetPassword, lookupEmailByUsername } from '../api/client'
 import { ElegantShape } from '../components/ElegantShape'
 import { useAuth } from '../context/AuthContext'
 import logo from '../assets/behavioredge-logo.png'
@@ -101,7 +101,19 @@ export default function Login({ onLogin }) {
           setLoading(false)
           return
         }
-        const email = form.username.includes('@') ? form.username : `${form.username}@gmail.com`
+        let email = form.username.trim()
+        if (!email.includes('@')) {
+          try {
+            const response = await lookupEmailByUsername(email)
+            if (response.data && response.data.email) {
+              email = response.data.email
+            } else {
+              email = `${form.username.trim()}@gmail.com`
+            }
+          } catch (err) {
+            email = `${form.username.trim()}@gmail.com`
+          }
+        }
         await loginWithPassword(email, form.password)
       }
       onLogin()
