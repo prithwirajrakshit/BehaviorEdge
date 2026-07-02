@@ -46,26 +46,36 @@ def get_current_user(token: str, db: Session):
             
         user = db.query(User).filter(User.supabase_id == supabase_id).first()
         if not user:
-            # Auto-provision user record locally to preserve relational keys
+            # Check if user already exists by email (to link hybrid/OAuth accounts)
             email = payload.get("email")
-            username = email.split("@")[0] if email else f"user_{supabase_id[:8]}"
+            if email:
+                user = db.query(User).filter(User.email == email).first()
+                if user:
+                    # Update their supabase_id to link the external identity
+                    user.supabase_id = supabase_id
+                    db.commit()
+                    db.refresh(user)
             
-            # De-duplicate username if already taken
-            base_username = username
-            counter = 1
-            while db.query(User).filter(User.username == username).first():
-                username = f"{base_username}{counter}"
-                counter += 1
+            if not user:
+                # Auto-provision user record locally to preserve relational keys
+                username = email.split("@")[0] if email else f"user_{supabase_id[:8]}"
                 
-            user = User(
-                supabase_id=supabase_id,
-                email=email,
-                username=username,
-                password_hash=None
-            )
-            db.add(user)
-            db.commit()
-            db.refresh(user)
+                # De-duplicate username if already taken
+                base_username = username
+                counter = 1
+                while db.query(User).filter(User.username == username).first():
+                    username = f"{base_username}{counter}"
+                    counter += 1
+                    
+                user = User(
+                    supabase_id=supabase_id,
+                    email=email,
+                    username=username,
+                    password_hash=None
+                )
+                db.add(user)
+                db.commit()
+                db.refresh(user)
             
             # Seed 8 default trading rules for the user (matches onboarding)
             default_rules = [
