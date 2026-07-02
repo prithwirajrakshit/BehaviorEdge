@@ -49,49 +49,65 @@ def get_current_user(token: str, db: Session):
             # Check if user already exists by email (to link hybrid/OAuth accounts)
             email = payload.get("email")
             if email:
-                user = db.query(User).filter(User.email == email).first()
+                user = db.query(User).filter(User.email.ilike(email)).first()
                 if user:
                     # Update their supabase_id to link the external identity
                     user.supabase_id = supabase_id
-                    db.commit()
-                    db.refresh(user)
+                    try:
+                        db.commit()
+                        db.refresh(user)
+                    except Exception:
+                        db.rollback()
+                        # If linking failed concurrently, fetch the user again
+                        user = db.query(User).filter(User.supabase_id == supabase_id).first()
+                        if not user:
+                            user = db.query(User).filter(User.email.ilike(email)).first()
             
             if not user:
-                # Auto-provision user record locally to preserve relational keys
-                username = email.split("@")[0] if email else f"user_{supabase_id[:8]}"
-                
-                # De-duplicate username if already taken
-                base_username = username
-                counter = 1
-                while db.query(User).filter(User.username == username).first():
-                    username = f"{base_username}{counter}"
-                    counter += 1
+                try:
+                    # Auto-provision user record locally to preserve relational keys
+                    username = email.split("@")[0] if email else f"user_{supabase_id[:8]}"
                     
-                user = User(
-                    supabase_id=supabase_id,
-                    email=email,
-                    username=username,
-                    password_hash=None
-                )
-                db.add(user)
-                db.commit()
-                db.refresh(user)
-            
-            # Seed 8 default trading rules for the user (matches onboarding)
-            default_rules = [
-                ("Only trade during my planned session", "Session Rules"),
-                ("Never move stop loss against my position", "Risk Rules"),
-                ("Wait for market structure shift confirmation before entry", "Entry Rules"),
-                ("Never risk more than 1% per trade", "Risk Rules"),
-                ("Do not trade after 2 consecutive losses in one session", "Mindset Rules"),
-                ("Only take trades with minimum 3 confluences", "Entry Rules"),
-                ("Always have a clear target before entering", "Exit Rules"),
-                ("Do not trade during high-impact news events", "Session Rules"),
-            ]
-            for text, cat in default_rules:
-                rule = Rule(user_id=user.id, rule_text=text, category=cat, is_active=True)
-                db.add(rule)
-            db.commit()
+                    # De-duplicate username if already taken
+                    base_username = username
+                    counter = 1
+                    while db.query(User).filter(User.username == username).first():
+                        username = f"{base_username}{counter}"
+                        counter += 1
+                        
+                    user = User(
+                        supabase_id=supabase_id,
+                        email=email,
+                        username=username,
+                        password_hash=None
+                    )
+                    db.add(user)
+                    db.commit()
+                    db.refresh(user)
+                    
+                    # Seed 8 default trading rules for the user (matches onboarding)
+                    default_rules = [
+                        ("Only trade during my planned session", "Session Rules"),
+                        ("Never move stop loss against my position", "Risk Rules"),
+                        ("Wait for market structure shift confirmation before entry", "Entry Rules"),
+                        ("Never risk more than 1% per trade", "Risk Rules"),
+                        ("Do not trade after 2 consecutive losses in one session", "Mindset Rules"),
+                        ("Only take trades with minimum 3 confluences", "Entry Rules"),
+                        ("Always have a clear target before entering", "Exit Rules"),
+                        ("Do not trade during high-impact news events", "Session Rules"),
+                    ]
+                    for text, cat in default_rules:
+                        rule = Rule(user_id=user.id, rule_text=text, category=cat, is_active=True)
+                        db.add(rule)
+                    db.commit()
+                except Exception:
+                    db.rollback()
+                    # A concurrent request might have successfully provisioned the user
+                    user = db.query(User).filter(User.supabase_id == supabase_id).first()
+                    if not user and email:
+                        user = db.query(User).filter(User.email.ilike(email)).first()
+                    if not user:
+                        raise
             
         return user
     except Exception as e:
