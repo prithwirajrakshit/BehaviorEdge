@@ -1,4 +1,6 @@
+import { useState, useEffect } from 'react'
 import { LayoutDashboard, TrendingUp, Bot, Calendar, LogOut, Activity, User, BookOpen, X, MoreVertical } from 'lucide-react'
+import { getMe, API_BASE } from '../api/client'
 
 const navItems = [
   { id: 'dashboard', label: 'Dashboard',    icon: LayoutDashboard },
@@ -12,6 +14,17 @@ const navItems = [
 export default function Sidebar({ page, setPage, onLogout, isOpen, onClose, isCollapsed, onToggleCollapse }) {
   const username = localStorage.getItem('username') || 'Trader'
   const isDark = true;
+  const [avatarUrl, setAvatarUrl] = useState(null)
+
+  useEffect(() => {
+    getMe().then(res => {
+      if (res.data && res.data.avatar_url) {
+        setAvatarUrl(res.data.avatar_url)
+      } else {
+        setAvatarUrl(null)
+      }
+    }).catch(() => {})
+  }, [page])
 
   return (
     <div className={`sidebar-container ${isOpen ? 'open' : ''} ${isCollapsed ? 'collapsed' : ''}`}>
@@ -78,15 +91,29 @@ export default function Sidebar({ page, setPage, onLogout, isOpen, onClose, isCo
           <div style={{ fontFamily: 'JetBrains Mono', fontSize: '0.58rem', color: 'var(--text-secondary)', letterSpacing: '0.12em', textTransform: 'uppercase' }}>Session</div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <div style={{
-            width: 30, height: 30, borderRadius: '50%',
-            background: 'linear-gradient(135deg, #7c3aed, #a78bfa)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontFamily: 'Inter', fontWeight: 700, fontSize: '0.75rem', color: 'white',
-            boxShadow: '0 0 10px rgba(124,58,237,0.3)',
-          }}>
-            {username[0].toUpperCase()}
-          </div>
+          {avatarUrl ? (
+            <img
+              src={avatarUrl.startsWith('data:') || avatarUrl.startsWith('http') ? avatarUrl : `${API_BASE}${avatarUrl}`}
+              alt="Avatar"
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: '50%',
+                objectFit: 'cover',
+                boxShadow: '0 0 10px rgba(124,58,237,0.3)',
+              }}
+            />
+          ) : (
+            <div style={{
+              width: 30, height: 30, borderRadius: '50%',
+              background: 'linear-gradient(135deg, #7c3aed, #a78bfa)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              fontFamily: 'Inter', fontWeight: 700, fontSize: '0.75rem', color: 'white',
+              boxShadow: '0 0 10px rgba(124,58,237,0.3)',
+            }}>
+              {username[0].toUpperCase()}
+            </div>
+          )}
           <div style={{ fontFamily: 'Inter', fontSize: '0.85rem', color: 'var(--text-primary)', fontWeight: 600 }}>{username}</div>
           <div style={{ marginLeft: 'auto' }}>
             <span className="badge-green">LIVE</span>
