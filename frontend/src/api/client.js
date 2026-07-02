@@ -1,8 +1,10 @@
 import axios from 'axios'
 
-export const API_BASE = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-  ? 'http://localhost:8000'
-  : 'https://behavioredge-production.up.railway.app'
+export const API_BASE = import.meta.env.VITE_API_BASE || (
+  typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+    ? 'http://localhost:8000'
+    : 'https://behavioredge-production.up.railway.app'
+)
 
 const api = axios.create({ baseURL: API_BASE })
 
