@@ -60,17 +60,50 @@ By requiring traders to pass a **Pre-Trade Psychological Gate** before logging a
 ### 1. Architectural Architecture
 BehaviorEdge utilizes a decoupled client-server hybrid architecture:
 
+```text
+[React Client (Vercel)] <───────────────────────────────> [Supabase Auth (Session JWT)]
+         │                                                            │
+         │ (CORS HTTPS / JWT Bearer)                                  │ (Verify via JWKS Keys)
+         ▼                                                            ▼
+[FastAPI Backend (Render)] <──────────────────────────────────────────┘
+         │
+         ├─► [Supavisor Pooler (Port 6543)] ──► [PostgreSQL (Supabase Mumbai)]
+         ├─► [Resend API / SMTP Client] ──► (Email Password Reset OTPs)
+         ├─► [Google Gemini AI API] ──► (Generative AI Coach Responses)
+         └─► [XLSX / SheetJS] ──► (Local Dhan Broker Spreadsheet Parser)
 ```
-[React App (Vite 7)] <────────────────────────────────> [Supabase Auth (JWT Provider)]
-       │                                                          │
-       │ (CORS HTTPS / API Requests + Supabase JWT)               │ (JWKS Token Public Keys)
-       ▼                                                          ▼
-[FastAPI Server (Uvicorn)] <──────────────────────────────────────┘
-       │
-       ├─► SQLAlchemy ORM <─► [PostgreSQL / SQLite]
-       ├─► SMTP / Resend API (Email OTP)
-       ├─► Google Gemini Generative API (AI Coach)
-       └─► XLSX / SheetJS (Local Binary Dhan Spreadsheet Parsers)
+
+```mermaid
+graph TD
+    subgraph Frontend [Frontend Client - Vercel]
+        A[React App / Vite 7]
+    end
+    
+    subgraph AuthProvider [Supabase Auth]
+        B[JWT Session Provider]
+    end
+
+    subgraph Backend [Backend API - Render]
+        C[FastAPI Server / Uvicorn]
+    end
+
+    subgraph Database [Database - Supabase Mumbai]
+        D[PostgreSQL DB]
+        E[Supavisor Connection Pooler :6543]
+    end
+
+    subgraph External [External Services]
+        F[Google Gemini API]
+        G[SMTP / Resend API]
+    end
+
+    A <-->|HTTP / CORS + Bearer Token| C
+    A <-->|Auth Sessions| B
+    C <-->|JWKS Public Keys verification| B
+    C -->|SQLAlchemy ORM + NullPool| E
+    E --> D
+    C <-->|Generative AI Prompting| F
+    C -->|Send OTP Mails| G
 ```
 
 ### 1.1 Deployment & Hosting Architecture (Supabase + Render + Vercel)
