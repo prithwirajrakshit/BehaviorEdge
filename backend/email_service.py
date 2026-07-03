@@ -82,8 +82,8 @@ OTP_HTML_TEMPLATE = """
 """
 
 
-def send_otp_email(to_email: str, otp_code: str) -> bool:
-    """Send an OTP email to the given address. Returns True on success."""
+def send_otp_email(to_email: str, otp_code: str) -> tuple[bool, str]:
+    """Send an OTP email to the given address. Returns (Success, ErrorMessage)."""
     try:
         resend.Emails.send(
             {
@@ -93,7 +93,8 @@ def send_otp_email(to_email: str, otp_code: str) -> bool:
                 "html": OTP_HTML_TEMPLATE.format(otp_code=otp_code),
             }
         )
-        return True
+        return True, ""
     except Exception as e:
-        print(f"Failed to send OTP email: {e}")
-        return False
+        err_msg = str(e)
+        print(f"Failed to send OTP email: {err_msg}")
+        return False, err_msg

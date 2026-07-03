@@ -325,9 +325,12 @@ def forgot_password(data: ForgotPassword, db: Session = Depends(get_db)):
     user.otp_expires_at = otp_expires
     db.commit()
 
-    email_sent = send_otp_email(to_email=user.email, otp_code=otp_code)
+    email_sent, error_msg = send_otp_email(to_email=user.email, otp_code=otp_code)
     if not email_sent:
-        raise HTTPException(status_code=500, detail="Failed to send OTP email. Please try again later.")
+        raise HTTPException(
+            status_code=500, 
+            detail=f"Failed to send OTP email: {error_msg}"
+        )
 
     return {"message": "OTP sent to your email"}
 
