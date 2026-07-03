@@ -85,9 +85,10 @@ OTP_HTML_TEMPLATE = """
 def send_otp_email(to_email: str, otp_code: str) -> tuple[bool, str]:
     """Send an OTP email to the given address. Returns (Success, ErrorMessage)."""
     try:
+        sender = os.getenv("SENDER_EMAIL", "BehaviorEdge <onboarding@resend.dev>")
         resend.Emails.send(
             {
-                "from": "BehaviorEdge <otp@riskdiscipline.dpdns.org>",
+                "from": sender,
                 "to": [to_email],
                 "subject": "Your Password Reset Code",
                 "html": OTP_HTML_TEMPLATE.format(otp_code=otp_code),
