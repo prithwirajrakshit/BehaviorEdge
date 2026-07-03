@@ -11,7 +11,7 @@ import Sidebar from './components/Sidebar'
 
 export default function App() {
   const [loggedIn, setLoggedIn] = useState(false)
-  const [page, setPage] = useState('dashboard')
+  const [page, setPage] = useState(() => localStorage.getItem('currentPage') || 'dashboard')
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
   useEffect(() => {
@@ -29,11 +29,18 @@ export default function App() {
     setIsSidebarOpen(false)
   }, [page])
 
+  // Persist current page to localStorage
+  useEffect(() => {
+    localStorage.setItem('currentPage', page)
+  }, [page])
+
   const handleLogin = () => setLoggedIn(true)
 
   const handleLogout = () => {
     localStorage.removeItem('token')
     localStorage.removeItem('username')
+    localStorage.removeItem('currentPage')
+    setPage('dashboard')
     setLoggedIn(false)
   }
 
