@@ -87,7 +87,7 @@ def send_otp_email(to_email: str, otp_code: str) -> tuple[bool, str]:
     try:
         resend.Emails.send(
             {
-                "from": "BehaviorEdge <otp@send.riskdiscipline.dpdns.org>",
+                "from": "BehaviorEdge <otp@riskdiscipline.dpdns.org>",
                 "to": [to_email],
                 "subject": "Your Password Reset Code",
                 "html": OTP_HTML_TEMPLATE.format(otp_code=otp_code),
