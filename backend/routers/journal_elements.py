@@ -136,13 +136,16 @@ CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 BACKEND_DIR = os.path.dirname(CURRENT_DIR)
 CACHE_FILE = os.path.join(BACKEND_DIR, "last_calendar_fetch.json")
 
-def should_sync_calendar() -> bool:
+def should_sync_calendar(user_id: int) -> bool:
     if not os.path.exists(CACHE_FILE):
         return True
     try:
         with open(CACHE_FILE, "r") as f:
             data = json.load(f)
-            last_fetch = data.get("last_fetch", 0)
+            if not isinstance(data, dict):
+                return True
+            # Support both old format ("last_fetch") and new per-user format
+            last_fetch = data.get(str(user_id)) or data.get("last_fetch", 0)
             # Fetch every 6 hours (21600 seconds)
             if time.time() - last_fetch > 21600:
                 return True
@@ -150,13 +153,25 @@ def should_sync_calendar() -> bool:
         return True
     return False
 
-def update_sync_timestamp(success: bool = True):
+def update_sync_timestamp(user_id: int, success: bool = True):
     try:
         # On success, wait 6 hours (current time).
         # On failure/429, wait 5 minutes (current time - 6 hours + 5 minutes).
         t = time.time() if success else (time.time() - 21600 + 300)
+        data = {}
+        if os.path.exists(CACHE_FILE):
+            try:
+                with open(CACHE_FILE, "r") as f:
+                    data = json.load(f)
+                    if not isinstance(data, dict):
+                        data = {}
+            except Exception:
+                data = {}
+        data[str(user_id)] = t
+        # Remove the old global 'last_fetch' key if it exists
+        data.pop("last_fetch", None)
         with open(CACHE_FILE, "w") as f:
-            json.dump({"last_fetch": t}, f)
+            json.dump(data, f)
     except Exception:
         pass
 
@@ -217,17 +232,17 @@ def sync_forex_calendar(db: Session, user_id: int):
                     )
                     db.add(new_event)
             db.commit()
-            update_sync_timestamp(success=True)
+            update_sync_timestamp(user_id, success=True)
             print("Forex calendar synced successfully.")
         elif response.status_code == 429:
             print("Forex calendar sync rate limited (HTTP 429). Backing off for 5 minutes.")
-            update_sync_timestamp(success=False)
+            update_sync_timestamp(user_id, success=False)
         else:
             print(f"Forex calendar sync failed with status code {response.status_code}. Backing off for 5 minutes.")
-            update_sync_timestamp(success=False)
+            update_sync_timestamp(user_id, success=False)
     except Exception as e:
         print(f"Error syncing forex calendar: {e}")
-        update_sync_timestamp(success=False)
+        update_sync_timestamp(user_id, success=False)
 
 @router.get("/market_events", response_model=List[MarketEventOut])
 def get_market_events(
@@ -240,8 +255,9 @@ def get_market_events(
 ):
     # Check if database is empty for this user, or if we need to sync
     events_count = db.query(JournalMarketEvent).filter(JournalMarketEvent.user_id == user.id).count()
-    if events_count == 0 or should_sync_calendar():
+    if events_count == 0 or should_sync_calendar(user.id):
         sync_forex_calendar(db, user.id)
+
 
     query = db.query(JournalMarketEvent).filter(JournalMarketEvent.user_id == user.id)
     if category:
