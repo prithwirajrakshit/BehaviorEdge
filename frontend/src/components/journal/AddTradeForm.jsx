@@ -450,7 +450,7 @@ export default function AddTradeForm({
       inactive: "bg-slate-50 dark:bg-[#151225]/45 text-[#475569] dark:text-gray-400 border-slate-200 dark:border-violet-500/15 hover:bg-slate-100 dark:hover:bg-violet-500/10"
     }
   };
-  return <div className="max-w-4xl mx-auto py-4 px-2">
+  return <div className="w-full pb-10">
       {
     /* 5. Alert banner on consecutive losses */
   }
