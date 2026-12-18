@@ -31,17 +31,19 @@ def calculate_evi(emotion_before: str, emotion_after: str) -> float:
     return raw_delta
 
 # ── Discipline Score ──────────────────────────────────────────────────────────
-def compute_discipline_score(past_trades: list, new_trade: dict) -> float:
+def compute_discipline_score(past_trades: list, new_trade: dict, window_size: int = 20) -> float:
     """
-    Recalculate discipline score from scratch across all trades.
+    Compute discipline score over a rolling window of recent trades (default 20)
+    so the score stays responsive and recoverable as discipline improves.
     past_trades: list of Trade ORM objects
     new_trade:   dict with keys matching the trade fields
     """
     score = 100.0
     all_trades = []
+    recent_past = past_trades[-(window_size - 1):] if window_size > 1 else []
 
     # Convert ORM objects to dicts for uniform processing
-    for t in past_trades:
+    for t in recent_past:
         all_trades.append({
             "timestamp": t.timestamp.isoformat() if t.timestamp else "",
             "actual_risk": t.actual_risk,

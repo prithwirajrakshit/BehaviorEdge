@@ -67,6 +67,22 @@ class TestScoring(unittest.TestCase):
         many_bad = [_mock_trade(outcome="loss", actual_risk=200, planned_risk=100, rule_followed=False, timestamp=today) for _ in range(5)]
         self.assertEqual(compute_discipline_score(many_bad, new_trade), 0.0)
 
+    def test_compute_discipline_score_rolling_window_allows_recovery(self):
+        base = datetime.utcnow().replace(hour=10, minute=0, second=0, microsecond=0)
+        # Old bad trades outside the 20-trade window + 19 clean recent trades
+        old_bad = [_mock_trade(outcome="loss", actual_risk=300, planned_risk=100, rule_followed=False, timestamp=base - timedelta(days=30)) for _ in range(5)]
+        clean_recent = [_mock_trade(outcome="win", timestamp=base - timedelta(days=20 - i)) for i in range(19)]
+        clean_new = {
+            "timestamp": base.isoformat(),
+            "actual_risk": 100.0,
+            "planned_risk": 100.0,
+            "rule_followed": True,
+            "emotion_before": "Calm",
+            "emotion_after": "Calm",
+            "outcome": "win",
+        }
+        self.assertEqual(compute_discipline_score(old_bad + clean_recent, clean_new), 100.0)
+
     def test_detect_biases(self):
         now = datetime.utcnow()
         past_loss = [_mock_trade(outcome="loss", actual_risk=100.0, timestamp=now)]

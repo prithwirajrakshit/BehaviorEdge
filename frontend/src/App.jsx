@@ -14,6 +14,7 @@ export default function App() {
   const { user, logout } = useAuth()
   const [loggedIn, setLoggedIn] = useState(() => Boolean(localStorage.getItem('token')))
   const [page, setPage] = useState(() => localStorage.getItem('currentPage') || 'dashboard')
+  const [journalInitialPage, setJournalInitialPage] = useState(null)
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
 
@@ -28,7 +29,16 @@ export default function App() {
   }, [page])
 
   const handleSelectPage = (nextPage) => {
+    if (nextPage !== 'journal') {
+      setJournalInitialPage(null)
+    }
     setPage(nextPage)
+    setIsSidebarOpen(false)
+  }
+
+  const handleOpenJournal = (subPage) => {
+    setJournalInitialPage(subPage)
+    setPage('journal')
     setIsSidebarOpen(false)
   }
 
@@ -50,11 +60,11 @@ export default function App() {
   if (!loggedIn && !user) return <Login onLogin={handleLogin} />
 
   const pages = {
-    dashboard: <Dashboard />,
+    dashboard: <Dashboard onOpenJournal={handleOpenJournal} />,
     trade: <TradeLogger />,
     coach: <AICoach />,
     calendar: <Calendar />,
-    journal: <JournalWorkspace />,
+    journal: <JournalWorkspace key={journalInitialPage || 'default'} initialPage={journalInitialPage} />,
     profile: <Profile />,
   }
 

@@ -44,6 +44,12 @@ _column_migrations = [
     ("rules", "created_at", "TIMESTAMP DEFAULT CURRENT_TIMESTAMP"),
     ("journal_trades", "emotion_before", "VARCHAR DEFAULT 'Neutral'"),
     ("journal_trades", "emotion_after", "VARCHAR DEFAULT 'Neutral'"),
+    ("trades", "journal_trade_id", "INTEGER"),
+    ("journal_weekly_goals", "goal_text", "TEXT DEFAULT ''"),
+    ("journal_weekly_goals", "actual_pnl", "DOUBLE PRECISION DEFAULT 0.0"),
+    ("journal_weekly_goals", "status", "VARCHAR DEFAULT 'Pending'"),
+    ("journal_weekly_goals", "lessons", "TEXT DEFAULT ''"),
+    ("journal_weekly_goals", "adjustments", "TEXT DEFAULT ''"),
 ]
 inspector = inspect(engine)
 existing_columns_by_table = {}

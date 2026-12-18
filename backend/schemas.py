@@ -195,6 +195,8 @@ class JournalTradeCreate(BaseModel):
     actual_rr: Optional[float] = 0.0
     emotion_before: Optional[ShortStr] = "Neutral"
     emotion_after: Optional[ShortStr] = "Neutral"
+    pre_trade_approved: Optional[bool] = False
+    actual_risk: Optional[float] = None
 
 class JournalTradeUpdate(BaseModel):
     pair_instrument: Optional[ShortStr] = None
@@ -242,6 +244,7 @@ class JournalTradeOut(BaseModel):
     rules_broken_count: int
     emotion_before: str
     emotion_after: str
+    behavioral_metrics: Optional[dict] = None
     created_at: datetime
 
     class Config:
@@ -272,18 +275,28 @@ class DailyNoteOut(BaseModel):
 # ── Weekly Goals ──────────────────────────
 class WeeklyGoalUpsert(BaseModel):
     week_start: ShortStr  # YYYY-MM-DD
-    pnl_target: Optional[float] = 0.0
-    win_rate_target: Optional[float] = 0.0
-    max_mistakes: Optional[int] = 0
-    notes: Optional[SanitizedStr] = ""
+    goal_text: Optional[SanitizedStr] = None
+    pnl_target: Optional[float] = None
+    win_rate_target: Optional[float] = None
+    max_mistakes: Optional[int] = None
+    actual_pnl: Optional[float] = None
+    status: Optional[ShortStr] = None
+    lessons: Optional[SanitizedStr] = None
+    adjustments: Optional[SanitizedStr] = None
+    notes: Optional[SanitizedStr] = None
 
 class WeeklyGoalOut(BaseModel):
     id: int
     week_start: str
-    pnl_target: float
-    win_rate_target: float
-    max_mistakes: int
-    notes: str
+    goal_text: str = ""
+    pnl_target: float = 0.0
+    win_rate_target: float = 0.0
+    max_mistakes: int = 0
+    actual_pnl: float = 0.0
+    status: str = "Pending"
+    lessons: str = ""
+    adjustments: str = ""
+    notes: str = ""
     created_at: datetime
 
     class Config:

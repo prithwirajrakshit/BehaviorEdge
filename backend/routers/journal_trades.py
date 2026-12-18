@@ -18,44 +18,76 @@ def get_user(authorization: str = Header(...), db: Session = Depends(get_db)):
     token = authorization.replace("Bearer ", "")
     return get_current_user(token, db)
 
-def sync_journal_trade_to_platform(jt: JournalTrade, user: User, db: Session):
+def sync_journal_trade_to_platform(
+    jt: JournalTrade,
+    user: User,
+    db: Session,
+    pre_trade_approved: bool = False,
+    actual_risk_override: Optional[float] = None,
+) -> Optional[dict]:
     try:
         from models import Trade, Profile
-        from scoring import compute_discipline_score, calculate_rdi, calculate_evi
+        from scoring import (
+            compute_discipline_score,
+            calculate_rdi,
+            calculate_evi,
+            detect_biases,
+            check_consecutive_losses,
+        )
         
         jt_date = jt.date
-        existing_trades = db.query(Trade).filter(
+        matched_trade = db.query(Trade).filter(
             Trade.user_id == user.id,
-            Trade.pnl_amount == jt.net_pnl_usd
-        ).all()
-        
-        matched = False
-        for et in existing_trades:
-            if et.timestamp.strftime("%Y-%m-%d") == jt_date:
-                # Update existing trade emotions and EVI if already matched, to sync edits!
-                et.emotion_before = jt.emotion_before or "Neutral"
-                et.emotion_after = jt.emotion_after or "Neutral"
-                new_evi = calculate_evi(et.emotion_before, et.emotion_after)
-                et.evi = round(new_evi, 2)
-                db.commit()
-                matched = True
-                break
-                
-        if matched:
-            return
+            Trade.journal_trade_id == jt.id,
+        ).first()
+
+        if not matched_trade:
+            existing_trades = db.query(Trade).filter(
+                Trade.user_id == user.id,
+                Trade.journal_trade_id.is_(None),
+                Trade.pnl_amount == jt.net_pnl_usd
+            ).all()
+            for et in existing_trades:
+                if et.timestamp.strftime("%Y-%m-%d") == jt_date:
+                    et.journal_trade_id = jt.id
+                    matched_trade = et
+                    break
+
+        if matched_trade:
+            matched_trade.emotion_before = jt.emotion_before or "Neutral"
+            matched_trade.emotion_after = jt.emotion_after or "Neutral"
+            matched_trade.pnl_amount = jt.net_pnl_usd
+            matched_trade.outcome = (jt.outcome or "Breakeven").lower()
+            new_evi = calculate_evi(matched_trade.emotion_before, matched_trade.emotion_after)
+            matched_trade.evi = round(new_evi, 2)
+            db.commit()
+            try:
+                violations_list = json.loads(matched_trade.violations or "[]")
+            except Exception:
+                violations_list = []
+            return {
+                "rdi": matched_trade.rdi,
+                "evi": matched_trade.evi,
+                "discipline_score": matched_trade.discipline_score,
+                "violations": violations_list,
+            }
 
         profile = db.query(Profile).filter(Profile.user_id == user.id).first()
         capital = profile.capital if profile else 10000.0
         risk_percent = profile.risk_percent if profile else 1.0
         
         planned_risk = capital * risk_percent / 100.0
-        actual_risk = abs(jt.net_pnl_usd) if jt.net_pnl_usd < 0 else planned_risk
+        if actual_risk_override is not None:
+            actual_risk = actual_risk_override
+        else:
+            actual_risk = abs(jt.net_pnl_usd) if jt.net_pnl_usd < 0 else planned_risk
         
         try:
             mistakes_list = json.loads(jt.mistakes or "[]")
         except Exception:
             mistakes_list = []
-        rule_followed = len(mistakes_list) == 0
+        active_mistakes = [m for m in mistakes_list if m and m != "No Mistake"]
+        rule_followed = len(active_mistakes) == 0 and (jt.rules_broken_count or 0) == 0
 
         outcome_lower = (jt.outcome or "Breakeven").lower()
         emotion_b = jt.emotion_before or "Neutral"
@@ -83,14 +115,21 @@ def sync_journal_trade_to_platform(jt: JournalTrade, user: User, db: Session):
         discipline_score = compute_discipline_score(past_trades, new_trade_dict)
         rdi = calculate_rdi(actual_risk, planned_risk)
         evi_val = calculate_evi(emotion_b, emotion_a)
+        biases = detect_biases(past_trades, new_trade_dict)
+        consecutive_loss = check_consecutive_losses(past_trades)
         
         violations = []
         if actual_risk > planned_risk:
             violations.append("Over-risking")
         if not rule_followed:
             violations.append("Rule violation")
-        for m in mistakes_list:
-            violations.append(m)
+        if consecutive_loss:
+            violations.append("Trading after 2 consecutive losses")
+        for bias in biases:
+            violations.append(bias)
+        for m in active_mistakes:
+            if m not in violations:
+                violations.append(m)
             
         new_trade = Trade(
             user_id=user.id,
@@ -108,16 +147,24 @@ def sync_journal_trade_to_platform(jt: JournalTrade, user: User, db: Session):
             discipline_score=discipline_score,
             daily_loss=abs(jt.net_pnl_usd) if jt.net_pnl_usd < 0 else 0.0,
             violations=json.dumps(violations),
-            pre_trade_approved=True,
+            pre_trade_approved=pre_trade_approved,
+            journal_trade_id=jt.id,
             timestamp=dt_val
         )
         db.add(new_trade)
         db.commit()
+        return {
+            "rdi": new_trade.rdi,
+            "evi": new_trade.evi,
+            "discipline_score": new_trade.discipline_score,
+            "violations": violations,
+        }
     except Exception as e:
         db.rollback()
         print(f"Failed to sync journal trade backward: {e}")
+        return None
 
-def format_trade_out(trade: JournalTrade) -> dict:
+def format_trade_out(trade: JournalTrade, behavioral_metrics: Optional[dict] = None) -> dict:
     try:
         confluences_list = json.loads(trade.confluences or "[]")
     except Exception:
@@ -152,6 +199,7 @@ def format_trade_out(trade: JournalTrade) -> dict:
         "rules_broken_count": trade.rules_broken_count,
         "emotion_before": trade.emotion_before or "Neutral",
         "emotion_after": trade.emotion_after or "Neutral",
+        "behavioral_metrics": behavioral_metrics,
         "created_at": trade.created_at,
     }
 
@@ -176,12 +224,15 @@ def get_trades(
 
         for gt in gate_trades:
             gt_date = gt.timestamp.strftime("%Y-%m-%d")
-            matched = False
-            for jt in journal_trades:
-                # Match by date and same net pnl amount (allowing minor float variations)
-                if jt.date == gt_date and abs(jt.net_pnl_usd - gt.pnl_amount) < 0.01:
-                    matched = True
-                    break
+            matched = gt.journal_trade_id is not None and any(jt.id == gt.journal_trade_id for jt in journal_trades)
+            if not matched and gt.journal_trade_id is None:
+                for jt in journal_trades:
+                    # Legacy fallback match by date and net pnl amount
+                    if jt.date == gt_date and abs(jt.net_pnl_usd - gt.pnl_amount) < 0.01:
+                        gt.journal_trade_id = jt.id
+                        db.commit()
+                        matched = True
+                        break
             
             if not matched:
                 outcome_str = gt.outcome.capitalize() if gt.outcome else "Breakeven"
@@ -206,10 +257,15 @@ def get_trades(
                     planned_rr=0.0,
                     actual_rr=0.0,
                     rules_followed_count=1 if gt.rule_followed else 0,
-                    rules_broken_count=0 if gt.rule_followed else 1
+                    rules_broken_count=0 if gt.rule_followed else 1,
+                    emotion_before=gt.emotion_before or "Neutral",
+                    emotion_after=gt.emotion_after or "Neutral",
                 )
                 db.add(new_jt)
+                db.flush()
+                gt.journal_trade_id = new_jt.id
                 db.commit()
+                journal_trades.append(new_jt)
         # ── Retroactive Sync: Import JournalTrade entries back to Trade Logger ────
         for jt in journal_trades:
             sync_journal_trade_to_platform(jt, user, db)
@@ -279,9 +335,15 @@ def create_trade(data: JournalTradeCreate, user: User = Depends(get_user), db: S
     db.refresh(trade)
     
     # Sync backward to platform Trade table
-    sync_journal_trade_to_platform(trade, user, db)
+    behavioral_metrics = sync_journal_trade_to_platform(
+        trade,
+        user,
+        db,
+        pre_trade_approved=bool(data.pre_trade_approved),
+        actual_risk_override=data.actual_risk,
+    )
     
-    return format_trade_out(trade)
+    return format_trade_out(trade, behavioral_metrics=behavioral_metrics)
 
 @router.put("/trades/{trade_id}", response_model=JournalTradeOut)
 def update_trade(trade_id: int, data: JournalTradeUpdate, user: User = Depends(get_user), db: Session = Depends(get_db)):
@@ -352,16 +414,21 @@ def delete_trade(trade_id: int, user: User = Depends(get_user), db: Session = De
     # Also delete the corresponding platform Trade record if it exists to prevent it from being re-imported during sync
     try:
         from models import Trade
-        
-        # Match by user, PnL amount, and date
-        platform_trades = db.query(Trade).filter(
+        linked_trades = db.query(Trade).filter(
             Trade.user_id == user.id,
-            Trade.pnl_amount == trade.net_pnl_usd
+            Trade.journal_trade_id == trade.id,
         ).all()
-        
-        for pt in platform_trades:
-            if pt.timestamp.strftime("%Y-%m-%d") == trade.date:
-                db.delete(pt)
+        for pt in linked_trades:
+            db.delete(pt)
+        if not linked_trades:
+            platform_trades = db.query(Trade).filter(
+                Trade.user_id == user.id,
+                Trade.journal_trade_id.is_(None),
+                Trade.pnl_amount == trade.net_pnl_usd
+            ).all()
+            for pt in platform_trades:
+                if pt.timestamp.strftime("%Y-%m-%d") == trade.date:
+                    db.delete(pt)
     except Exception as e:
         print(f"Failed to delete corresponding platform trade during sync: {e}")
 

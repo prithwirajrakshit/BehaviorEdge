@@ -5,7 +5,8 @@ from unittest.mock import patch, MagicMock
 from datetime import datetime, timedelta
 
 import test_helpers
-from models import JournalMarketEvent, User
+from models import JournalMarketEvent, Trade, User
+from routers.coach import build_system_prompt
 
 
 class TestTradesAndJournal(unittest.TestCase):
@@ -235,6 +236,140 @@ class TestTradesAndJournal(unittest.TestCase):
             self.assertNotIn("Stale July NFP", titles)
             self.assertIn("Manual June Note", titles)
             self.assertIn("Latest Week Core PPI", titles)
+        finally:
+            db.close()
+
+    def test_gated_journal_trade_returns_behavioral_metrics_and_links_explicitly(self):
+        today_str = datetime.utcnow().strftime("%Y-%m-%d")
+        # Log two trades on the SAME day with IDENTICAL net PnL
+        r1 = self.client.post(
+            "/api/journal/trades",
+            headers=self.headers,
+            json={
+                "pair_instrument": "BTCUSDT",
+                "date": today_str,
+                "market": "Crypto",
+                "direction": "Long",
+                "setup_type": "Order Block",
+                "pnl_usd": 150.0,
+                "fee_usd": 0.0,
+                "net_pnl_usd": 150.0,
+                "outcome": "Win",
+                "emotion_before": "Calm",
+                "emotion_after": "Calm",
+                "pre_trade_approved": True,
+            },
+        )
+        self.assertEqual(r1.status_code, 200)
+        d1 = r1.json()
+        self.assertIsNotNone(d1["behavioral_metrics"])
+        self.assertEqual(d1["behavioral_metrics"]["discipline_score"], 100.0)
+
+        r2 = self.client.post(
+            "/api/journal/trades",
+            headers=self.headers,
+            json={
+                "pair_instrument": "ETHUSDT",
+                "date": today_str,
+                "market": "Crypto",
+                "direction": "Short",
+                "setup_type": "Fair Value Gap",
+                "pnl_usd": 150.0,
+                "fee_usd": 0.0,
+                "net_pnl_usd": 150.0,
+                "outcome": "Win",
+                "emotion_before": "Calm",
+                "emotion_after": "Calm",
+                "pre_trade_approved": True,
+            },
+        )
+        self.assertEqual(r2.status_code, 200)
+        d2 = r2.json()
+
+        # Deleting first journal trade removes ONLY its linked Trade row
+        self.assertEqual(self.client.delete(f"/api/journal/trades/{d1['id']}", headers=self.headers).status_code, 200)
+        db = test_helpers.SessionLocal()
+        try:
+            remaining = db.query(Trade).all()
+            self.assertEqual(len(remaining), 1)
+            self.assertEqual(remaining[0].journal_trade_id, d2["id"])
+        finally:
+            db.close()
+
+    def test_weekly_goals_and_review_partial_upsert_persistence(self):
+        # 1. Create goal via GoalsView payload
+        g_res = self.client.post(
+            "/api/journal/weekly_goals",
+            headers=self.headers,
+            json={
+                "week_start": "2026-12-14",
+                "goal_text": "Respect max 2 trades/day",
+                "pnl_target": 500.0,
+                "actual_pnl": 0.0,
+                "status": "Pending",
+            },
+        )
+        self.assertEqual(g_res.status_code, 200)
+        self.assertEqual(g_res.json()["goal_text"], "Respect max 2 trades/day")
+        self.assertEqual(g_res.json()["status"], "Pending")
+
+        # 2. Save WeeklyReview lessons/adjustments without wiping goal_text/status
+        rev_res = self.client.post(
+            "/api/journal/weekly_goals",
+            headers=self.headers,
+            json={
+                "week_start": "2026-12-14",
+                "lessons": "Avoid choppy London open",
+                "adjustments": "Wait for NY confirmation",
+            },
+        )
+        self.assertEqual(rev_res.status_code, 200)
+        rev = rev_res.json()
+        self.assertEqual(rev["goal_text"], "Respect max 2 trades/day")
+        self.assertEqual(rev["status"], "Pending")
+        self.assertEqual(rev["lessons"], "Avoid choppy London open")
+        self.assertEqual(rev["adjustments"], "Wait for NY confirmation")
+
+        # 3. Update status to Achieved without wiping lessons/adjustments
+        st_res = self.client.post(
+            "/api/journal/weekly_goals",
+            headers=self.headers,
+            json={"week_start": "2026-12-14", "status": "Achieved"},
+        )
+        self.assertEqual(st_res.status_code, 200)
+        self.assertEqual(st_res.json()["status"], "Achieved")
+        self.assertEqual(st_res.json()["lessons"], "Avoid choppy London open")
+
+    def test_ai_coach_prompt_includes_journal_trade_details(self):
+        today_str = datetime.utcnow().strftime("%Y-%m-%d")
+        self.client.post(
+            "/api/journal/trades",
+            headers=self.headers,
+            json={
+                "pair_instrument": "NIFTY50",
+                "date": today_str,
+                "market": "Options",
+                "direction": "Long",
+                "session": "Asia",
+                "setup_type": "Liquidity Sweep",
+                "mistakes": ["Early Entry"],
+                "pnl_usd": -120.0,
+                "fee_usd": 0.0,
+                "net_pnl_usd": -120.0,
+                "outcome": "Loss",
+                "planned_rr": 2.5,
+                "actual_rr": -1.0,
+            },
+        )
+        db = test_helpers.SessionLocal()
+        try:
+            from models import JournalTrade
+            trades = db.query(Trade).all()
+            jts = db.query(JournalTrade).all()
+            prompt = build_system_prompt(trades, None, journal_trades=jts, mode="chat")
+            self.assertIn("NIFTY50", prompt)
+            self.assertIn("Liquidity Sweep", prompt)
+            self.assertIn("Early Entry", prompt)
         finally:
             db.close()
 

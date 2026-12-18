@@ -1,7 +1,10 @@
-import { useState, useEffect } from 'react'
-import { logTrade, getProfile, getRules, preTradeCheck } from '../api/client'
-import { CheckCircle, AlertTriangle, TrendingUp, TrendingDown, ShieldCheck, ShieldX, Brain, Lock, Unlock } from 'lucide-react'
+import { useState, useEffect, useCallback } from 'react'
+import { getProfile, getRules, preTradeCheck } from '../api/client'
+import { CheckCircle, AlertTriangle, ShieldCheck, ShieldX, Brain, Lock, Unlock } from 'lucide-react'
 import { GlowCard } from '../components/GlowCard'
+import AddTradeForm from '../components/journal/AddTradeForm'
+import { authFetch } from '../components/journal/utils/authFetch'
+import { ToastNotification } from '../components/journal/Toast'
 
 const EMOTIONS = ['Calm', 'Neutral', 'Anxious', 'Fear', 'Frustrated', 'Overconfident', 'Angry', 'Euphoric']
 const EMOTION_RISK = { Calm: 'green', Neutral: 'accent', Anxious: 'amber', Fear: 'amber', Frustrated: 'red', Overconfident: 'red', Angry: 'red', Euphoric: 'red' }
@@ -24,17 +27,25 @@ export default function TradeLogger() {
   const [checkedRules, setCheckedRules] = useState({})
 
   // Trade logger state
-  const [outcome, setOutcome] = useState('Win')
-  const [form, setForm] = useState({ actual_risk: 0, emotion_before: 'Calm', emotion_after: 'Calm', rule_followed: true, pnl_amount: 0 })
+  const [journalTrades, setJournalTrades] = useState([])
   const [result, setResult] = useState(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+  const [toastMessage, setToastMessage] = useState(null)
+  const [toastType, setToastType] = useState('success')
+
+  const showToast = useCallback((message, type = 'success') => {
+    setToastMessage(message)
+    setToastType(type)
+  }, [])
 
   useEffect(() => {
-    Promise.all([getProfile(), getRules()]).then(([p, r]) => {
+    Promise.all([
+      getProfile(),
+      getRules(),
+      authFetch('/api/trades').then(res => res.ok ? res.json() : []).catch(() => []),
+    ]).then(([p, r, jt]) => {
       setProfile(p.data)
-      setRules(r.data)
-      setForm(f => ({ ...f, actual_risk: p.data.capital * p.data.risk_percent / 100 }))
+      setRules((r.data || []).filter((rule) => rule.is_active))
+      setJournalTrades(Array.isArray(jt) ? jt : [])
     })
   }, [])
 
@@ -54,7 +65,7 @@ export default function TradeLogger() {
       setGateResult(res.data)
       if (res.data.approved) {
         setGateCleared(true)
-        setForm(f => ({ ...f, emotion_before: preForm.emotion }))
+        setResult(null)
       }
     } catch (e) {
       const errMsg = e.response?.data?.detail || e.message || 'Server error — please try again';
@@ -63,36 +74,34 @@ export default function TradeLogger() {
     setGateLoading(false)
   }
 
-  const handleTrade = async () => {
-    setError(''); setLoading(true); setResult(null)
-    try {
-      const planned_risk = profile ? profile.capital * profile.risk_percent / 100 : 0
-      const signed_pnl = outcome === 'Win' ? parseFloat(form.pnl_amount) : -parseFloat(form.pnl_amount)
+  const handleSaveGatedTrade = async (payload) => {
+    const response = await authFetch('/api/trades', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
 
-      const res = await logTrade({
-        capital: profile?.capital || 0,
-        risk_percent: profile?.risk_percent || 0,
-        planned_risk,
-        actual_risk: parseFloat(form.actual_risk),
-        emotion_before: form.emotion_before,
-        emotion_after: form.emotion_after,
-        rule_followed: form.rule_followed,
-        outcome: outcome.toLowerCase(),
-        pnl_amount: signed_pnl,
-        rdi: 0, evi: 0, discipline_score: 0,
-        daily_loss: outcome === 'Loss' ? parseFloat(form.actual_risk) : 0,
-        violations: '[]',
-        pre_trade_approved: true,
-      })
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}))
+      throw new Error(errData.detail || errData.error || 'Failed to log trade')
+    }
 
-      const violations = JSON.parse(res.data.violations || '[]')
-      setResult({ ...res.data, signed_pnl, violations })
-      setGateCleared(false)
-      setGateResult(null)
-      setCheckedRules({})
-      setPreForm({ emotion: 'Calm', confidence: 7, revenge_urge: false, setup_validated: false })
-    } catch (e) { setError(e.response?.data?.detail || 'Failed to log trade') }
-    setLoading(false)
+    const savedTrade = await response.json()
+    const metrics = savedTrade.behavioral_metrics || {}
+    setResult({
+      pair_instrument: savedTrade.pair_instrument,
+      rdi: metrics.rdi ?? 0,
+      evi: metrics.evi ?? 0,
+      discipline_score: metrics.discipline_score ?? 100,
+      signed_pnl: savedTrade.net_pnl_usd ?? 0,
+      violations: metrics.violations || [],
+    })
+    setJournalTrades(prev => [savedTrade, ...prev])
+    setGateCleared(false)
+    setGateResult(null)
+    setCheckedRules({})
+    setPreForm({ emotion: 'Calm', confidence: 7, revenge_urge: false, setup_validated: false })
+    showToast(`Trade ${savedTrade.pair_instrument} logged & analyzed!`, 'success')
+    return savedTrade
   }
 
   const planned = profile ? (profile.capital * profile.risk_percent / 100).toFixed(2) : '0.00'
@@ -274,103 +283,60 @@ export default function TradeLogger() {
             </div>
           )}
 
-          {/* Outcome selector */}
-          <div className="animate-fade-up stagger-2" style={{ marginBottom: 16 }}>
-            <div className="label" style={{ marginBottom: 10 }}>Trade Outcome</div>
-            <div style={{ display: 'flex', gap: 10 }}>
-              {['Win', 'Loss'].map(o => (
-                <button key={o} onClick={() => setOutcome(o)} style={{
-                  padding: '10px 28px', borderRadius: 10, cursor: 'pointer',
-                  fontFamily: 'JetBrains Mono', fontWeight: 700, fontSize: '0.8rem', transition: 'all 0.15s',
-                  display: 'flex', alignItems: 'center', gap: 8,
-                  background: outcome === o ? (o === 'Win' ? 'var(--green-glow)' : 'var(--red-glow)') : 'var(--bg-card)',
-                  border: `1px solid ${outcome === o ? (o === 'Win' ? 'rgba(16,185,129,0.4)' : 'rgba(244,63,94,0.4)') : 'var(--border)'}`,
-                  color: outcome === o ? (o === 'Win' ? 'var(--green)' : 'var(--red)') : 'var(--text-secondary)',
-                }}>
-                  {o === 'Win' ? <TrendingUp size={14} /> : <TrendingDown size={14} />}
-                  {o}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Trade form */}
-          <GlowCard glowColor="purple" className="animate-fade-up stagger-3" style={{ padding: 24, marginBottom: 16 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-              <div>
-                <div className="label" style={{ marginBottom: 6 }}>Actual Risk ($)</div>
-                <input name="actual_risk" type="number" value={form.actual_risk} onChange={e => setForm(f => ({ ...f, actual_risk: e.target.value }))} className="input-field" />
-              </div>
-              <div>
-                <div className="label" style={{ marginBottom: 6 }}>{outcome === 'Win' ? '💰 Win Amount ($)' : '💸 Loss Amount ($)'}</div>
-                <input name="pnl_amount" type="number" value={form.pnl_amount} onChange={e => setForm(f => ({ ...f, pnl_amount: e.target.value }))} className="input-field" />
-              </div>
-              <div>
-                <div className="label" style={{ marginBottom: 6 }}>Emotion Before <span style={{ color: 'var(--text-muted)', fontSize: '0.58rem' }}>(pre-set from gate)</span></div>
-                <input value={form.emotion_before} readOnly className="input-field" style={{ opacity: 0.7, cursor: 'not-allowed' }} />
-              </div>
-              <div>
-                <div className="label" style={{ marginBottom: 6 }}>Emotion After</div>
-                <div style={{ position: 'relative' }}>
-                  <select value={form.emotion_after} onChange={e => setForm(f => ({ ...f, emotion_after: e.target.value }))} className="input-field" style={{ appearance: 'none', cursor: 'pointer' }}>
-                    {EMOTIONS.map(e => <option key={e}>{e}</option>)}
-                  </select>
-                  <div style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', width: 7, height: 7, borderRadius: '50%', background: `var(--${EMOTION_RISK[form.emotion_after]})`, pointerEvents: 'none' }} />
-                </div>
-              </div>
-            </div>
-
-            <div style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}
-              onClick={() => setForm(f => ({ ...f, rule_followed: !f.rule_followed }))}>
-              <div style={{ width: 18, height: 18, borderRadius: 5, border: `1.5px solid ${form.rule_followed ? 'var(--green)' : 'var(--border)'}`, background: form.rule_followed ? 'var(--green-glow)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.15s' }}>
-                {form.rule_followed && <CheckCircle size={12} color="var(--green)" />}
-              </div>
-              <span style={{ fontFamily: 'Inter', fontSize: '0.85rem', color: 'var(--text-primary)' }}>Followed all setup rules during execution</span>
-            </div>
-
-            {error && <div style={{ marginTop: 12, padding: '10px 14px', borderRadius: 8, background: 'var(--red-glow)', border: '1px solid rgba(244,63,94,0.25)', fontFamily: 'JetBrains Mono', fontSize: '0.75rem', color: 'var(--red)' }}>{error}</div>}
-
-            <button onClick={handleTrade} disabled={loading} className="btn-primary" style={{ width: '100%', marginTop: 20, padding: 14 }}>
-              {loading ? 'Analyzing Trade...' : '📤 Log & Analyze Trade'}
-            </button>
-          </GlowCard>
-
-          {/* Result */}
-          {result && (
-            <div className="animate-fade-up">
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginBottom: 12 }}>
-                {[
-                  { label: 'Risk Deviation', value: result.rdi?.toFixed(3), color: result.rdi > 0.2 ? 'red' : 'green', badge: result.rdi > 0.2 ? 'HIGH' : 'OK' },
-                  { label: 'Emotional Volatility', value: result.evi?.toFixed(1), color: result.evi >= 3 ? 'red' : result.evi >= 2 ? 'amber' : 'green', badge: result.evi >= 3 ? 'HIGH' : 'STABLE' },
-                  { label: 'Trade P&L', value: `${result.signed_pnl >= 0 ? '+' : ''}$${result.signed_pnl}`, color: result.signed_pnl >= 0 ? 'green' : 'red', badge: result.signed_pnl >= 0 ? 'WIN' : 'LOSS' },
-                  { label: 'Discipline Score', value: `${result.discipline_score}/100`, color: result.discipline_score >= 70 ? 'green' : result.discipline_score >= 40 ? 'amber' : 'red', badge: result.discipline_score >= 70 ? 'GOOD' : result.discipline_score >= 40 ? 'WARN' : 'LOW' },
-                ].map(({ label, value, color, badge }) => (
-                  <GlowCard key={label} glowColor={color === 'green' ? 'green' : color === 'red' ? 'red' : 'orange'} style={{ padding: '18px', textAlign: 'center', borderColor: `rgba(${color === 'green' ? '16,185,129' : color === 'red' ? '244,63,94' : '245,158,11'}, 0.2)` }}>
-                    <div className="label" style={{ marginBottom: 8 }}>{label}</div>
-                    <div className="metric-num" style={{ fontSize: '1.4rem', marginBottom: 6, color: `var(--${color === 'amber' ? 'amber' : color})` }}>{value}</div>
-                    <span className={`badge-${color === 'amber' ? 'amber' : color === 'green' ? 'green' : 'red'}`}>{badge}</span>
-                  </GlowCard>
-                ))}
-              </div>
-
-              {result.violations?.length > 0 ? (
-                <div style={{ padding: '14px 18px', background: 'var(--red-glow)', border: '1px solid rgba(244,63,94,0.25)', borderRadius: 10 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                    <AlertTriangle size={14} color="var(--red)" />
-                    <span style={{ fontFamily: 'JetBrains Mono', fontSize: '0.75rem', color: 'var(--red)', fontWeight: 700, letterSpacing: '0.08em' }}>VIOLATIONS DETECTED</span>
-                  </div>
-                  {result.violations.map((v, i) => <div key={i} style={{ fontFamily: 'JetBrains Mono', fontSize: '0.75rem', color: 'var(--red)', opacity: 0.85, marginTop: 4 }}>→ {v}</div>)}
-                </div>
-              ) : (
-                <div style={{ padding: '14px 18px', background: 'var(--green-glow)', border: '1px solid rgba(16,185,129,0.25)', borderRadius: 10, display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <CheckCircle size={14} color="var(--green)" />
-                  <span style={{ fontFamily: 'JetBrains Mono', fontSize: '0.75rem', color: 'var(--green)', letterSpacing: '0.05em' }}>CLEAN TRADE — No violations detected</span>
-                </div>
-              )}
-            </div>
-          )}
+          {/* Full Journal Trade Form after Pre-Trade Gate clearance */}
+          <AddTradeForm
+            trades={journalTrades}
+            onSave={handleSaveGatedTrade}
+            onCancel={() => { setGateCleared(false); setGateResult(null) }}
+            showToast={showToast}
+            initialEmotionBefore={preForm.emotion}
+            initialRuleChecks={checkedRules}
+            skipChecklistModal={true}
+            preTradeApproved={true}
+          />
         </>
       )}
+
+      {/* Behavioral Result (shown right after a gated trade is logged) */}
+      {result && (
+        <div className="animate-fade-up" style={{ marginTop: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginBottom: 12 }}>
+            {[
+              { label: 'Risk Deviation', value: result.rdi?.toFixed(3), color: result.rdi > 0.2 ? 'red' : 'green', badge: result.rdi > 0.2 ? 'HIGH' : 'OK' },
+              { label: 'Emotional Volatility', value: result.evi?.toFixed(1), color: result.evi >= 3 ? 'red' : result.evi >= 2 ? 'amber' : 'green', badge: result.evi >= 3 ? 'HIGH' : 'STABLE' },
+              { label: `${result.pair_instrument || 'Trade'} P&L`, value: `${result.signed_pnl >= 0 ? '+' : ''}$${result.signed_pnl}`, color: result.signed_pnl >= 0 ? 'green' : 'red', badge: result.signed_pnl >= 0 ? 'WIN' : 'LOSS' },
+              { label: 'Discipline Score', value: `${result.discipline_score}/100`, color: result.discipline_score >= 70 ? 'green' : result.discipline_score >= 40 ? 'amber' : 'red', badge: result.discipline_score >= 70 ? 'GOOD' : result.discipline_score >= 40 ? 'WARN' : 'LOW' },
+            ].map(({ label, value, color, badge }) => (
+              <GlowCard key={label} glowColor={color === 'green' ? 'green' : color === 'red' ? 'red' : 'orange'} style={{ padding: '18px', textAlign: 'center', borderColor: `rgba(${color === 'green' ? '16,185,129' : color === 'red' ? '244,63,94' : '245,158,11'}, 0.2)` }}>
+                <div className="label" style={{ marginBottom: 8 }}>{label}</div>
+                <div className="metric-num" style={{ fontSize: '1.4rem', marginBottom: 6, color: `var(--${color === 'amber' ? 'amber' : color})` }}>{value}</div>
+                <span className={`badge-${color === 'amber' ? 'amber' : color === 'green' ? 'green' : 'red'}`}>{badge}</span>
+              </GlowCard>
+            ))}
+          </div>
+
+          {result.violations?.length > 0 ? (
+            <div style={{ padding: '14px 18px', background: 'var(--red-glow)', border: '1px solid rgba(244,63,94,0.25)', borderRadius: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                <AlertTriangle size={14} color="var(--red)" />
+                <span style={{ fontFamily: 'JetBrains Mono', fontSize: '0.75rem', color: 'var(--red)', fontWeight: 700, letterSpacing: '0.08em' }}>VIOLATIONS DETECTED</span>
+              </div>
+              {result.violations.map((v, i) => <div key={i} style={{ fontFamily: 'JetBrains Mono', fontSize: '0.75rem', color: 'var(--red)', opacity: 0.85, marginTop: 4 }}>→ {v}</div>)}
+            </div>
+          ) : (
+            <div style={{ padding: '14px 18px', background: 'var(--green-glow)', border: '1px solid rgba(16,185,129,0.25)', borderRadius: 10, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <CheckCircle size={14} color="var(--green)" />
+              <span style={{ fontFamily: 'JetBrains Mono', fontSize: '0.75rem', color: 'var(--green)', letterSpacing: '0.05em' }}>CLEAN TRADE — No violations detected</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      <ToastNotification
+        message={toastMessage}
+        type={toastType}
+        onClose={() => setToastMessage(null)}
+      />
     </div>
   )
 }

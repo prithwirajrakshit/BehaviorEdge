@@ -84,17 +84,36 @@ def get_weekly_goals(week_start: Optional[str] = None, user: User = Depends(get_
 def upsert_weekly_goal(data: WeeklyGoalUpsert, user: User = Depends(get_user), db: Session = Depends(get_db)):
     goal = db.query(JournalWeeklyGoal).filter(JournalWeeklyGoal.user_id == user.id, JournalWeeklyGoal.week_start == data.week_start).first()
     if goal:
-        goal.pnl_target = data.pnl_target or 0.0
-        goal.win_rate_target = data.win_rate_target or 0.0
-        goal.max_mistakes = data.max_mistakes or 0
-        goal.notes = data.notes or ""
+        if data.goal_text is not None:
+            goal.goal_text = data.goal_text
+        if data.pnl_target is not None:
+            goal.pnl_target = data.pnl_target
+        if data.win_rate_target is not None:
+            goal.win_rate_target = data.win_rate_target
+        if data.max_mistakes is not None:
+            goal.max_mistakes = data.max_mistakes
+        if data.actual_pnl is not None:
+            goal.actual_pnl = data.actual_pnl
+        if data.status is not None:
+            goal.status = data.status
+        if data.lessons is not None:
+            goal.lessons = data.lessons
+        if data.adjustments is not None:
+            goal.adjustments = data.adjustments
+        if data.notes is not None:
+            goal.notes = data.notes
     else:
         goal = JournalWeeklyGoal(
             user_id=user.id,
             week_start=data.week_start,
+            goal_text=data.goal_text or "",
             pnl_target=data.pnl_target or 0.0,
             win_rate_target=data.win_rate_target or 0.0,
             max_mistakes=data.max_mistakes or 0,
+            actual_pnl=data.actual_pnl or 0.0,
+            status=data.status or "Pending",
+            lessons=data.lessons or "",
+            adjustments=data.adjustments or "",
             notes=data.notes or ""
         )
         db.add(goal)

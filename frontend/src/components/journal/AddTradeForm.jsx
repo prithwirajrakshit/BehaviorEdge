@@ -41,7 +41,17 @@ function getConfluenceScore(selectedConfluences, confluencesList) {
   });
   return { score, maxScore };
 }
-export default function AddTradeForm({ trades = [], editingTrade, onSave, onCancel, showToast }) {
+export default function AddTradeForm({
+  trades = [],
+  editingTrade,
+  onSave,
+  onCancel,
+  showToast,
+  initialEmotionBefore = "Neutral",
+  initialRuleChecks = null,
+  skipChecklistModal = false,
+  preTradeApproved = false
+}) {
   const isEdit = !!editingTrade;
   const [pair, setPair] = useState("");
   const [date, setDate] = useState(() => {
@@ -64,7 +74,7 @@ export default function AddTradeForm({ trades = [], editingTrade, onSave, onCanc
   const [tradeQuality, setTradeQuality] = useState("A");
   const [plannedRR, setPlannedRR] = useState("0");
   const [actualRR, setActualRR] = useState("0");
-  const [emotionBefore, setEmotionBefore] = useState("Neutral");
+  const [emotionBefore, setEmotionBefore] = useState(initialEmotionBefore || "Neutral");
   const [emotionAfter, setEmotionAfter] = useState("Neutral");
   const [confluencesList, setConfluencesList] = useState(() => {
     const saved = localStorage.getItem("custom_confluences");
@@ -280,10 +290,10 @@ export default function AddTradeForm({ trades = [], editingTrade, onSave, onCanc
       setTradeQuality("A");
       setPlannedRR("0");
       setActualRR("0");
-      setEmotionBefore("Neutral");
+      setEmotionBefore(initialEmotionBefore || "Neutral");
       setEmotionAfter("Neutral");
     }
-  }, [editingTrade]);
+  }, [editingTrade, initialEmotionBefore]);
   useEffect(() => {
     const pVal = parseFloat(pnl) || 0;
     const fVal = parseFloat(fee) || 0;
@@ -397,8 +407,23 @@ export default function AddTradeForm({ trades = [], editingTrade, onSave, onCanc
       planned_rr: parseFloat(plannedRR) || 0,
       actual_rr: parseFloat(actualRR) || 0,
       emotion_before: emotionBefore,
-      emotion_after: emotionAfter
+      emotion_after: emotionAfter,
+      pre_trade_approved: preTradeApproved
     };
+    if (skipChecklistModal) {
+      const list = activeRules.map((r) => ({
+        rule_id: r.id,
+        was_followed: initialRuleChecks ? (initialRuleChecks[r.id] ? 1 : 0) : 1
+      }));
+      const followedCount = list.filter((item) => item.was_followed === 1).length;
+      const brokenCount = list.filter((item) => item.was_followed === 0).length;
+      await commitSave({
+        ...payload,
+        rules_followed_count: followedCount,
+        rules_broken_count: brokenCount
+      }, list);
+      return;
+    }
     if (activeRules.length > 0) {
       setPendingPayload(payload);
       setIsChecklistOpen(true);

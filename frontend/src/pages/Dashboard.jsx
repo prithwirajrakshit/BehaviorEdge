@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { getDashboardStats, getTrades } from '../api/client'
 import { LineChart, Line, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, Cell, CartesianGrid, ReferenceLine } from 'recharts'
-import { TrendingUp, TrendingDown, Activity, Target, Zap, BarChart2 } from 'lucide-react'
+import { TrendingUp, TrendingDown, Zap, BarChart2 } from 'lucide-react'
 import { GlowCard } from '../components/GlowCard'
 import { DisciplineGauge } from '../components/DisciplineGauge'
+import DashboardView from '../components/journal/DashboardView'
+import { ToastNotification } from '../components/journal/Toast'
 
 function MetricCard({ label, value, sub, color, icon: Icon, delay, glow }) {
   return (
@@ -61,10 +63,18 @@ const CustomTooltip = ({ active, payload, label }) => {
   return null
 }
 
-export default function Dashboard() {
+export default function Dashboard({ onOpenJournal }) {
+  const [activeTab, setActiveTab] = useState('behavior')
   const [stats, setStats] = useState(null)
   const [trades, setTrades] = useState([])
   const [loading, setLoading] = useState(true)
+  const [toastMessage, setToastMessage] = useState(null)
+  const [toastType, setToastType] = useState('error')
+
+  const showToast = useCallback((message, type = 'error') => {
+    setToastMessage(message)
+    setToastType(type)
+  }, [])
 
   useEffect(() => {
     const load = async () => {
@@ -78,18 +88,16 @@ export default function Dashboard() {
     load()
   }, [])
 
-  if (loading) return (
+  if (activeTab === 'behavior' && loading) return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '60vh', flexDirection: 'column', gap: 16 }}>
       <div style={{ width: 32, height: 32, border: '2px solid var(--border)', borderTop: '2px solid var(--accent)', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
       <div className="label">Loading dashboard...</div>
     </div>
   )
 
-  if (!stats) return <div className="label" style={{ padding: 40 }}>No data yet — log your first trade.</div>
-
-  const scoreColor = stats.discipline_score >= 70 ? 'green' : stats.discipline_score >= 40 ? 'amber' : 'red'
-  const pnlColor = stats.net_pnl >= 0 ? 'green' : 'red'
-  const todayColor = stats.today_pnl >= 0 ? 'green' : 'red'
+  const scoreColor = !stats ? 'accent' : stats.discipline_score >= 70 ? 'green' : stats.discipline_score >= 40 ? 'amber' : 'red'
+  const pnlColor = !stats || stats.net_pnl >= 0 ? 'green' : 'red'
+  const todayColor = !stats || stats.today_pnl >= 0 ? 'green' : 'red'
 
   const scoreData = trades.map((t, i) => ({ trade: i + 1, score: t.discipline_score }))
   const eviData = trades.map((t, i) => ({ trade: i + 1, evi: t.evi }))
@@ -113,12 +121,37 @@ export default function Dashboard() {
   return (
     <div style={{ maxWidth: '100%' }}>
 
-      {/* Header */}
-      <div className="animate-fade-up" style={{ marginBottom: 32 }}>
+      {/* Header & Tabs */}
+      <div className="animate-fade-up" style={{ marginBottom: 24, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
         <h2 style={{ fontFamily: "'Instrument Serif', Georgia, serif", fontWeight: 500, fontSize: '2.2rem', color: 'var(--text-primary)', letterSpacing: '0.02em', margin: 0 }}>
           Performance Dashboard
         </h2>
+
+        <div style={{ display: 'flex', gap: 4, background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 12, padding: 4 }}>
+          {[
+            { id: 'behavior', label: 'Behavior & Risk' },
+            { id: 'performance', label: 'Performance Data' },
+          ].map(tab => (
+            <button key={tab.id} onClick={() => setActiveTab(tab.id)} style={{
+              padding: '8px 16px', borderRadius: 8, cursor: 'pointer',
+              fontFamily: 'JetBrains Mono', fontSize: '0.72rem', letterSpacing: '0.04em',
+              transition: 'all 0.15s', border: 'none',
+              background: activeTab === tab.id ? 'linear-gradient(135deg, #6d28d9, #7c3aed)' : 'transparent',
+              color: activeTab === tab.id ? 'white' : 'var(--text-secondary)',
+              boxShadow: activeTab === tab.id ? '0 2px 12px rgba(124,58,237,0.3)' : 'none',
+            }}>
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </div>
+
+      {activeTab === 'performance' ? (
+        <DashboardView showToast={showToast} onNavigate={(subPage) => onOpenJournal?.(subPage)} />
+      ) : !stats ? (
+        <div className="label" style={{ padding: 40 }}>No data yet — log your first trade.</div>
+      ) : (
+        <>
 
       {/* Top Metrics */}
       <div className="grid-metrics" style={{ marginBottom: 20 }}>
@@ -299,6 +332,14 @@ export default function Dashboard() {
       </GlowCard>
 
       {/* keyframes spin/pulse are defined in index.css — no inline duplicate needed */}
+        </>
+      )}
+
+      <ToastNotification
+        message={toastMessage}
+        type={toastType}
+        onClose={() => setToastMessage(null)}
+      />
     </div>
   )
 }

@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
 import {
-  LayoutDashboard,
   Table,
   PlusCircle,
   Image,
@@ -10,16 +9,13 @@ import {
   Target,
   Calculator,
   Newspaper,
-  CheckSquare,
-  Settings
+  CheckSquare
 } from 'lucide-react'
 
 // Import all ported journal views
-import DashboardView from '../components/journal/DashboardView'
 import AllTradesTable from '../components/journal/AllTradesTable'
 import AddTradeForm from '../components/journal/AddTradeForm'
 import WeeklyCalendar from '../components/journal/WeeklyCalendar'
-import SettingsView from '../components/journal/SettingsView'
 import WeeklyReview from '../components/journal/WeeklyReview'
 import MistakesView from '../components/journal/MistakesView'
 import GoalsView from '../components/journal/GoalsView'
@@ -31,8 +27,8 @@ import { ToastNotification } from '../components/journal/Toast'
 import { authFetch } from '../components/journal/utils/authFetch'
 import NeonButton from '../components/ui/NeonButton'
 
-export default function JournalWorkspace() {
-  const [currentPage, setCurrentPage] = useState('dashboard')
+export default function JournalWorkspace({ initialPage }) {
+  const [currentPage, setCurrentPage] = useState(initialPage || 'trades')
   const [trades, setTrades] = useState([])
   const [editingTrade, setEditingTrade] = useState(null)
   const [toastMessage, setToastMessage] = useState(null)
@@ -182,7 +178,7 @@ export default function JournalWorkspace() {
 
     showToast('Wiped database successfully!', 'success')
     await fetchTrades()
-    setCurrentPage('dashboard')
+    setCurrentPage('trades')
   }
 
   const handleTriggerEdit = (trade) => {
@@ -223,7 +219,6 @@ export default function JournalWorkspace() {
     {
       title: 'Workspace',
       items: [
-        { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'trades', label: 'Trades Log', icon: Table },
         { id: 'add', label: 'Add Trade', icon: PlusCircle },
         { id: 'gallery', label: 'Gallery', icon: Image }
@@ -245,22 +240,14 @@ export default function JournalWorkspace() {
         { id: 'ff_calendar', label: 'Forex Calendar', icon: Newspaper },
         { id: 'rules', label: 'Trading Rules', icon: CheckSquare }
       ]
-    },
-    {
-      title: 'System',
-      items: [
-        { id: 'settings', label: 'Settings', icon: Settings }
-      ]
     }
   ]
 
   const getPageTitle = () => {
     switch (currentPage) {
-      case 'dashboard': return 'Analytics Dashboard'
       case 'trades': return 'Trade Directory'
       case 'add': return editingTrade ? 'Edit Trade Diary' : 'Add Trade Record'
       case 'calendar': return 'Weekly Calendar'
-      case 'settings': return 'System Settings'
       case 'weekly_review': return 'Weekly Review Assessment'
       case 'mistakes': return 'Discipline Analytics & Mistakes'
       case 'goals': return 'Progress Milestones & Goals'
@@ -383,16 +370,14 @@ export default function JournalWorkspace() {
             </div>
           ) : (
             <div className="animate-fade-in">
-              {currentPage === 'dashboard' && <DashboardView showToast={showToast} onNavigate={setCurrentPage} />}
-              
               {currentPage === 'trades' && (
                 <AllTradesTable
                   trades={trades}
                   onEdit={handleTriggerEdit}
                   onDelete={handleDeleteTrade}
+                  onClearAll={handleClearAllTrades}
                   onRefresh={fetchTrades}
                   showToast={showToast}
-                  onNavigate={setCurrentPage}
                 />
               )}
 
@@ -413,15 +398,6 @@ export default function JournalWorkspace() {
                 <WeeklyCalendar
                   trades={trades}
                   showToast={showToast}
-                />
-              )}
-
-              {currentPage === 'settings' && (
-                <SettingsView
-                  trades={trades}
-                  onClearAll={handleClearAllTrades}
-                  showToast={showToast}
-                  onExportCSV={handleExportCSV}
                 />
               )}
 

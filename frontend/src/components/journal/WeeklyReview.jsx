@@ -26,16 +26,19 @@ export default function WeeklyReview({ trades, showToast }) {
         const list = await res.json();
         const found = list.find((g) => g.week_start === weekStartStr);
         setWeeklyGoal(found || null);
+        setLessons(found?.lessons || localStorage.getItem(`lessons_${weekStartStr}`) || "");
+        setAdjustments(found?.adjustments || localStorage.getItem(`adjustments_${weekStartStr}`) || "");
+        return;
       }
     } catch {
       // Ignore weekly goals fetch error
     }
+    setLessons(localStorage.getItem(`lessons_${weekStartStr}`) || "");
+    setAdjustments(localStorage.getItem(`adjustments_${weekStartStr}`) || "");
   }, [weekStartStr]);
   useEffect(() => {
     fetchWeekGoal();
-    setLessons(localStorage.getItem(`lessons_${weekStartStr}`) || "");
-    setAdjustments(localStorage.getItem(`adjustments_${weekStartStr}`) || "");
-  }, [fetchWeekGoal, weekStartStr]);
+  }, [fetchWeekGoal]);
   const handlePrevWeek = () => {
     const prev = new Date(pivotWeekDate.getTime());
     prev.setUTCDate(pivotWeekDate.getUTCDate() - 7);
@@ -54,14 +57,26 @@ export default function WeeklyReview({ trades, showToast }) {
   });
   const weeklyNetPnl = weekTrades.reduce((acc, t) => acc + (t.net_pnl_usd || 0), 0);
   const weeklyWinRate = weekTrades.length > 0 ? weekTrades.filter((t) => t.outcome === "Win").length / weekTrades.length * 100 : 0;
-  const handleSaveReview = () => {
+  const handleSaveReview = async () => {
     setSaving(true);
     try {
+      const res = await authFetch("/api/weekly_goals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          week_start: weekStartStr,
+          lessons,
+          adjustments
+        })
+      });
+      if (!res.ok) throw new Error("Failed to save weekly review logs.");
+      const updatedGoal = await res.json();
+      setWeeklyGoal(updatedGoal);
       localStorage.setItem(`lessons_${weekStartStr}`, lessons);
       localStorage.setItem(`adjustments_${weekStartStr}`, adjustments);
       showToast(`Weekly review logs saved successfully for week ${weekStartStr}!`, "success");
-    } catch {
-      showToast("Error saving review logs.", "error");
+    } catch (err) {
+      showToast(err.message || "Error saving review logs.", "error");
     } finally {
       setSaving(false);
     }

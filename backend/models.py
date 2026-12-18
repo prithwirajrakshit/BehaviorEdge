@@ -65,6 +65,7 @@ class Trade(Base):
     daily_loss = Column(Float)
     violations = Column(Text)
     pre_trade_approved = Column(Boolean)
+    journal_trade_id = Column(Integer, ForeignKey("journal_trades.id", ondelete="SET NULL"), nullable=True)
     user = relationship("User", back_populates="trades")
 
 class ChatMessage(Base):
@@ -141,9 +142,14 @@ class JournalWeeklyGoal(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"))
     week_start = Column(String, nullable=False)  # YYYY-MM-DD
+    goal_text = Column(Text, default="")
     pnl_target = Column(Float, default=0.0)
     win_rate_target = Column(Float, default=0.0)
     max_mistakes = Column(Integer, default=0)
+    actual_pnl = Column(Float, default=0.0)
+    status = Column(String, default="Pending")
+    lessons = Column(Text, default="")
+    adjustments = Column(Text, default="")
     notes = Column(Text, default="")
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 

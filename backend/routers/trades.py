@@ -98,10 +98,15 @@ def log_trade(trade: TradeCreate, user: User = Depends(get_user), db: Session = 
             planned_rr=0.0,
             actual_rr=0.0,
             rules_followed_count=1 if trade.rule_followed else 0,
-            rules_broken_count=0 if trade.rule_followed else 1
+            rules_broken_count=0 if trade.rule_followed else 1,
+            emotion_before=trade.emotion_before,
+            emotion_after=trade.emotion_after,
         )
         db.add(new_jt)
+        db.flush()
+        new_trade.journal_trade_id = new_jt.id
         db.commit()
+        db.refresh(new_trade)
     except Exception as e:
         db.rollback()
         print(f"Failed to auto-populate JournalTrade: {e}")
@@ -131,14 +136,19 @@ def delete_trade(trade_id: int, user: User = Depends(get_user), db: Session = De
     # Also delete the corresponding JournalTrade record if it exists to maintain sync
     try:
         from models import JournalTrade
-        
-        # Match by user, PnL amount, and date
-        jt_date = trade.timestamp.strftime("%Y-%m-%d")
-        matching_jt = db.query(JournalTrade).filter(
-            JournalTrade.user_id == user.id,
-            JournalTrade.date == jt_date,
-            JournalTrade.net_pnl_usd == trade.pnl_amount
-        ).first()
+        matching_jt = None
+        if trade.journal_trade_id:
+            matching_jt = db.query(JournalTrade).filter(
+                JournalTrade.id == trade.journal_trade_id,
+                JournalTrade.user_id == user.id
+            ).first()
+        if not matching_jt:
+            jt_date = trade.timestamp.strftime("%Y-%m-%d")
+            matching_jt = db.query(JournalTrade).filter(
+                JournalTrade.user_id == user.id,
+                JournalTrade.date == jt_date,
+                JournalTrade.net_pnl_usd == trade.pnl_amount
+            ).first()
         
         if matching_jt:
             db.delete(matching_jt)

@@ -5,7 +5,7 @@ import * as XLSX from "xlsx";
 import { OUTCOMES, SESSIONS, DIRECTIONS, MARKETS } from "./utils/constants";
 import { OutcomeBadge, DirectionBadge, SessionBadge } from "./Badge";
 import { Search, Filter, Trash2, Edit, Upload, Eye, FileSpreadsheet, ChevronLeft, ChevronRight, X } from "lucide-react";
-export default function AllTradesTable({ trades, onEdit, onDelete, onRefresh, showToast }) {
+export default function AllTradesTable({ trades, onEdit, onDelete, onClearAll, onRefresh, showToast }) {
   const [marketFilter, setMarketFilter] = useState("");
   const [outcomeFilter, setOutcomeFilter] = useState("");
   const [sessionFilter, setSessionFilter] = useState("");
@@ -18,6 +18,8 @@ export default function AllTradesTable({ trades, onEdit, onDelete, onRefresh, sh
   const itemsPerPage = 20;
   const [deleteConfirmId, setDeleteConfirmId] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isClearAllOpen, setIsClearAllOpen] = useState(false);
+  const [isClearingAll, setIsClearingAll] = useState(false);
   const [isCsvModalOpen, setIsCsvModalOpen] = useState(false);
   const [csvFile, setCsvFile] = useState(null);
   const [isParsing, setIsParsing] = useState(false);
@@ -449,6 +451,18 @@ export default function AllTradesTable({ trades, onEdit, onDelete, onRefresh, sh
       }
     }
   };
+  const handleConfirmClearAll = async () => {
+    if (!onClearAll) return;
+    setIsClearingAll(true);
+    try {
+      await onClearAll();
+      setIsClearAllOpen(false);
+    } catch (err) {
+      showToast(err.message || "Failed to clear trades database.", "error");
+    } finally {
+      setIsClearingAll(false);
+    }
+  };
   const clearFilters = () => {
     setMarketFilter("");
     setOutcomeFilter("");
@@ -471,13 +485,25 @@ export default function AllTradesTable({ trades, onEdit, onDelete, onRefresh, sh
           </span>
         </div>
 
-        <button
-    id="openImportModalBtn"
-    onClick={() => setIsCsvModalOpen(true)}
-    className="btn-neon btn-neon-sm flex items-center space-x-2 cursor-pointer"
-  >
-          <span>📂 Import CSV</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            id="openImportModalBtn"
+            onClick={() => setIsCsvModalOpen(true)}
+            className="btn-neon btn-neon-sm flex items-center space-x-2 cursor-pointer"
+          >
+            <span>📂 Import CSV</span>
+          </button>
+          {trades.length > 0 && onClearAll && (
+            <button
+              id="wipeDatabaseBtn"
+              onClick={() => setIsClearAllOpen(true)}
+              className="px-3 py-2 bg-red-50 hover:bg-red-100 dark:bg-red-950/20 dark:hover:bg-red-950/40 border border-red-500/20 text-red-600 dark:text-red-400 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Clear All</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {
@@ -944,6 +970,35 @@ export default function AllTradesTable({ trades, onEdit, onDelete, onRefresh, sh
     className="px-5 py-2 bg-red-600 hover:bg-red-550 text-white rounded-xl shadow-lg shadow-red-500/20 cursor-pointer outline-none flex items-center space-x-1"
   >
                 {isDeleting ? "Deleting..." : "Delete Permanently"}
+              </button>
+            </div>
+          </div>
+        </div>}
+
+      {isClearAllOpen && <div className="fixed inset-0 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div className="bg-white dark:bg-[#0e0b18]/95 border border-slate-200 dark:border-violet-500/15 max-w-md w-full rounded-2xl shadow-2xl p-6 relative">
+            <div className="flex items-center space-x-3 text-red-500 font-bold text-sm uppercase mb-4 border-b border-slate-150 dark:border-[#222] pb-3">
+              <Trash2 className="w-5 h-5 text-red-500" />
+              <span>Double-Verification Check</span>
+            </div>
+            <p className="text-xs text-slate-600 dark:text-gray-300 mb-6 leading-relaxed">
+              Are you sure you want to permanently <strong className="text-red-500 uppercase">wipe all trade records</strong>? This cannot be undone.
+            </p>
+            <div className="flex justify-end gap-3 font-semibold text-sm">
+              <button
+                onClick={() => setIsClearAllOpen(false)}
+                disabled={isClearingAll}
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-[#151225]/45 dark:hover:bg-violet-500/10 text-slate-700 dark:text-gray-300 rounded-xl border border-slate-200 dark:border-violet-500/15 cursor-pointer outline-none"
+              >
+                Cancel
+              </button>
+              <button
+                id="confirmResetBtn"
+                onClick={handleConfirmClearAll}
+                disabled={isClearingAll}
+                className="px-5 py-2 bg-red-600 hover:bg-red-500 text-white rounded-xl shadow-lg shadow-red-500/20 cursor-pointer outline-none"
+              >
+                {isClearingAll ? "Clearing..." : "Yes, Delete Permanently"}
               </button>
             </div>
           </div>
