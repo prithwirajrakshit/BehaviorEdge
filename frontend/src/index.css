@@ -578,7 +578,6 @@ h6 {
 .dark .journal-workspace .text-slate-500,
 .dark .journal-workspace .text-slate-400,
 .dark .journal-workspace .text-gray-400,
-.dark .journal-workspace .text-gray-555,
 .dark .journal-workspace .text-gray-500 {
   color: #c8c0e0 !important;
 }
@@ -679,8 +678,7 @@ h6 {
 .journal-workspace .bg-indigo-50,
 .journal-workspace .bg-blue-50,
 .journal-workspace .dark\:bg-indigo-500\/10,
-.journal-workspace .dark\:bg-blue-500\/10,
-.journal-workspace .dark\:bg-blue-550\/20 {
+.journal-workspace .dark\:bg-blue-500\/10 {
   background: rgba(124, 58, 237, 0.12) !important;
   border: 1px solid rgba(124, 58, 237, 0.25) !important;
   color: #a78bfa !important;
@@ -750,7 +748,6 @@ h6 {
 /* Flat border lines & list dividers in dark mode */
 .dark .journal-workspace .border-slate-200,
 .dark .journal-workspace .dark\:border-\[\#2a2a2a\],
-.dark .journal-workspace .border-slate-150,
 .dark .journal-workspace .dark\:border-\[\#222\] {
   border-color: rgba(124, 58, 237, 0.15) !important;
 }

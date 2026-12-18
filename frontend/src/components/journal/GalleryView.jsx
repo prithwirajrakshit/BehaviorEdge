@@ -78,10 +78,10 @@ export default function GalleryView({ trades, onEditTrade }) {
     onChange={(e) => setFilterOutcome(e.target.value)}
     className="bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-violet-500/15 rounded-lg p-2 text-slate-800 dark:text-white text-xs text-center cursor-pointer font-sans outline-none"
   >
-              <option value="All">All Out</option>
-              <option value="Win">Win 🟢</option>
-              <option value="Loss">Loss 🔴</option>
-              <option value="Breakeven">BE ⚪</option>
+              <option value="All">All Outcomes</option>
+              <option value="Win">Win</option>
+              <option value="Loss">Loss</option>
+              <option value="Breakeven">Breakeven</option>
             </select>
           </div>
 
@@ -92,9 +92,9 @@ export default function GalleryView({ trades, onEditTrade }) {
     onChange={(e) => setFilterDirection(e.target.value)}
     className="bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-violet-500/15 rounded-lg p-2 text-slate-800 dark:text-white text-xs text-center cursor-pointer font-sans outline-none"
   >
-              <option value="All">All Dir</option>
-              <option value="Long">Long 🟢</option>
-              <option value="Short">Short 🔴</option>
+              <option value="All">All Directions</option>
+              <option value="Long">Long</option>
+              <option value="Short">Short</option>
             </select>
           </div>
         </div>
@@ -159,7 +159,7 @@ export default function GalleryView({ trades, onEditTrade }) {
                     <div>
                       <h4 className="font-bold text-slate-800 dark:text-white text-xs flex items-center gap-1">
                         <span>{trade.pair_instrument}</span>
-                        <span className={trade.direction === "Long" ? "text-green-600 dark:text-green-500 text-[10px]" : "text-red-650 dark:text-red-500 text-[10px]"}>
+                        <span className={trade.direction === "Long" ? "text-green-600 dark:text-green-500 text-[10px]" : "text-red-600 dark:text-red-500 text-[10px]"}>
                           ({trade.direction})
                         </span>
                       </h4>
@@ -169,7 +169,7 @@ export default function GalleryView({ trades, onEditTrade }) {
                       </p>
                     </div>
 
-                    <span className={`text-[9px] px-2 py-0.5 rounded font-bold uppercase ${trade.outcome === "Win" ? "bg-green-50 dark:bg-green-500/10 text-green-650 dark:text-green-400" : trade.outcome === "Loss" ? "bg-red-50 dark:bg-red-500/10 text-red-655 dark:text-red-400" : "bg-slate-100 dark:bg-gray-500/10 text-slate-500 dark:text-gray-400"}`}>
+                    <span className={`text-[9px] px-2 py-0.5 rounded font-bold uppercase ${trade.outcome === "Win" ? "bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400" : trade.outcome === "Loss" ? "bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400" : "bg-slate-100 dark:bg-gray-500/10 text-slate-500 dark:text-gray-400"}`}>
                       {trade.outcome}
                     </span>
                   </div>
@@ -179,7 +179,7 @@ export default function GalleryView({ trades, onEditTrade }) {
     }
                   <div className="flex justify-between items-center text-[10px] font-mono text-slate-500 dark:text-gray-400 pt-1.5 border-t border-slate-100 dark:border-violet-500/15">
                     <span>{trade.setup_type || "No Setup"}</span>
-                    <span className={trade.net_pnl_usd >= 0 ? "text-green-650 dark:text-green-500 font-bold" : "text-red-655 dark:text-red-500 font-bold"}>
+                    <span className={trade.net_pnl_usd >= 0 ? "text-green-600 dark:text-green-500 font-bold" : "text-red-600 dark:text-red-500 font-bold"}>
                       {trade.net_pnl_usd >= 0 ? `+${trade.market === 'Stocks' || trade.market === 'Options' ? '₹' : '$'}${trade.net_pnl_usd.toFixed(2)}` : `-${trade.market === 'Stocks' || trade.market === 'Options' ? '₹' : '$'}${Math.abs(trade.net_pnl_usd).toFixed(2)}`}
                     </span>
                   </div>
@@ -195,8 +195,8 @@ export default function GalleryView({ trades, onEditTrade }) {
 
               </div>;
   })}
-        </div> : <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 rounded-2xl p-12 text-center text-xs text-slate-500 dark:text-gray-550 font-mono">
-          No trade screenshots found. Add a Screenshot URL (like clean Imgur or Lightshot link) inside Add/Edit trades to active this dashboard.
+        </div> : <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 rounded-2xl p-12 text-center text-xs text-slate-500 dark:text-gray-500 font-mono">
+          No trade screenshots yet. Add a screenshot URL when logging or editing a trade.
         </div>}
 
       {
@@ -232,7 +232,7 @@ export default function GalleryView({ trades, onEditTrade }) {
             <div className="max-w-full max-h-[80vh] overflow-hidden rounded-xl border border-[#222] bg-[#000] shadow-2xl flex items-center justify-center">
               {brokenImages[currentSlideTrade.id] ? <div className="text-center p-12 text-gray-500 font-mono">
                   <Compass className="w-16 h-16 mx-auto opacity-30 mb-3" />
-                  <p>Local sandbox policy or target server blocked image load from URL</p>
+                  <p>Image could not be loaded from this URL</p>
                   <a
     href={currentSlideTrade.screenshot_url}
     target="_blank"
@@ -271,7 +271,7 @@ export default function GalleryView({ trades, onEditTrade }) {
                 <h4 className="font-serif text-slate-900 dark:text-white font-bold text-lg tracking-wide">{currentSlideTrade.pair_instrument} Profile</h4>
                 <button
     onClick={closeSlideshow}
-    className="p-1.5 bg-slate-100 dark:bg-[#151225]/45 border border-slate-200 dark:border-violet-500/15 hover:bg-red-500/20 hover:text-red-550 rounded-lg cursor-pointer text-slate-700 dark:text-gray-300"
+    className="p-1.5 bg-slate-100 dark:bg-[#151225]/45 border border-slate-200 dark:border-violet-500/15 hover:bg-red-500/20 hover:text-red-500 rounded-lg cursor-pointer text-slate-700 dark:text-gray-300"
   >
                   <X className="w-4 h-4" />
                 </button>
@@ -283,21 +283,21 @@ export default function GalleryView({ trades, onEditTrade }) {
               <div className="bg-slate-50 dark:bg-[#0e0b18]/65 rounded-xl border border-slate-200 dark:border-violet-500/15 p-4 space-y-3 font-mono">
                 <div className="flex justify-between">
                   <span className="text-slate-400 dark:text-gray-500 font-bold uppercase text-[8px]">Direction</span>
-                  <span className={currentSlideTrade.direction === "Long" ? "text-green-600 dark:text-green-400 font-bold" : "text-red-650 dark:text-red-400 font-bold"}>
+                  <span className={currentSlideTrade.direction === "Long" ? "text-green-600 dark:text-green-400 font-bold" : "text-red-600 dark:text-red-400 font-bold"}>
                     {currentSlideTrade.direction}
                   </span>
                 </div>
 
                 <div className="flex justify-between">
                   <span className="text-slate-400 dark:text-gray-500 font-bold uppercase text-[8px]">Outcome</span>
-                  <span className={`px-1.5 py-0.5 rounded font-bold uppercase text-[9px] ${currentSlideTrade.outcome === "Win" ? "bg-green-50 dark:bg-green-500/10 text-green-650 dark:text-green-400" : currentSlideTrade.outcome === "Loss" ? "bg-red-50 dark:bg-red-500/10 text-red-655 dark:text-red-400" : "bg-slate-150 dark:bg-gray-500/10 text-slate-500 dark:text-gray-400"}`}>
+                  <span className={`px-1.5 py-0.5 rounded font-bold uppercase text-[9px] ${currentSlideTrade.outcome === "Win" ? "bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400" : currentSlideTrade.outcome === "Loss" ? "bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400" : "bg-slate-100 dark:bg-gray-500/10 text-slate-500 dark:text-gray-400"}`}>
                     {currentSlideTrade.outcome}
                   </span>
                 </div>
 
                 <div className="flex justify-between items-baseline">
                   <span className="text-slate-400 dark:text-gray-500 font-bold uppercase text-[8px]">Net Profits</span>
-                  <span className={`text-base font-black ${currentSlideTrade.net_pnl_usd >= 0 ? "text-green-650 dark:text-green-500" : "text-red-655 dark:text-red-500"}`}>
+                  <span className={`text-base font-black ${currentSlideTrade.net_pnl_usd >= 0 ? "text-green-600 dark:text-green-500" : "text-red-600 dark:text-red-500"}`}>
                     {currentSlideTrade.net_pnl_usd >= 0 ? `+${currentSlideTrade.market === 'Stocks' || currentSlideTrade.market === 'Options' ? '₹' : '$'}${currentSlideTrade.net_pnl_usd.toFixed(2)}` : `-${currentSlideTrade.market === 'Stocks' || currentSlideTrade.market === 'Options' ? '₹' : '$'}${Math.abs(currentSlideTrade.net_pnl_usd).toFixed(2)}`}
                   </span>
                 </div>
@@ -320,7 +320,7 @@ export default function GalleryView({ trades, onEditTrade }) {
 
                 <div className="bg-slate-50 dark:bg-[#0e0b18]/65 p-3 border border-slate-200 dark:border-violet-500/15 rounded-xl">
                   <p className="text-[8px] text-slate-400 dark:text-gray-500 uppercase font-bold">Primary Setup</p>
-                  <p className="text-slate-800 dark:text-white text-xs font-bold mt-1">{currentSlideTrade.setup_type || "Custom setup model"}</p>
+                  <p className="text-slate-800 dark:text-white text-xs font-bold mt-1">{currentSlideTrade.setup_type || "No setup tagged"}</p>
                 </div>
 
                 {currentSlideTrade.trade_quality && <div className="bg-slate-50 dark:bg-[#0e0b18]/65 p-3 border border-slate-200 dark:border-violet-500/15 rounded-xl flex justify-between items-center">
@@ -350,7 +350,7 @@ export default function GalleryView({ trades, onEditTrade }) {
     }}
     className="w-full btn-neon p-2.5 text-center select-none block cursor-pointer"
   >
-                Go to original parameters &rarr;
+                Edit Trade &rarr;
               </button>
             </div>
 

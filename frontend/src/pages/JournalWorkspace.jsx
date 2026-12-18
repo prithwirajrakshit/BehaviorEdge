@@ -63,11 +63,11 @@ export default function JournalWorkspace({ initialPage }) {
   const fetchTrades = useCallback(async () => {
     try {
       const res = await authFetch('/api/trades')
-      if (!res.ok) throw new Error('Could not pull trade history catalog.')
+      if (!res.ok) throw new Error('Unable to load trade history.')
       const data = await res.json()
       setTrades(data)
     } catch (err) {
-      showToast(err.message || 'Error sync trades records from system database.', 'error')
+      showToast(err.message || 'Failed to load trade history.', 'error')
     } finally {
       setLoading(false)
     }
@@ -142,11 +142,11 @@ export default function JournalWorkspace({ initialPage }) {
 
     if (!response.ok) {
       const errData = await response.json()
-      throw new Error(errData.error || 'Server faulty payload rejection.')
+      throw new Error(errData.error || 'Unable to save trade.')
     }
 
     const savedTrade = await response.json()
-    showToast(`Trade successfully ${isEdit ? 'updated' : 'recorded'}!`, 'success')
+    showToast(isEdit ? 'Trade updated.' : 'Trade logged.', 'success')
     setEditingTrade(null)
     await fetchTrades()
     setCurrentPage('trades')
@@ -160,10 +160,10 @@ export default function JournalWorkspace({ initialPage }) {
 
     if (!response.ok) {
       const errData = await response.json()
-      throw new Error(errData.error || 'Failed deleting record.')
+      throw new Error(errData.error || 'Unable to delete trade.')
     }
 
-    showToast('Trade record permanently cleared!', 'success')
+    showToast('Trade deleted.', 'success')
     await fetchTrades()
   }
 
@@ -174,10 +174,10 @@ export default function JournalWorkspace({ initialPage }) {
 
     if (!response.ok) {
       const errData = await response.json()
-      throw new Error(errData.error || 'Bulk erasure command rejected.')
+      throw new Error(errData.error || 'Unable to clear trades.')
     }
 
-    showToast('Wiped database successfully!', 'success')
+    showToast('All trades cleared.', 'success')
     await fetchTrades()
     setCurrentPage('trades')
   }
@@ -206,7 +206,7 @@ export default function JournalWorkspace({ initialPage }) {
       document.body.appendChild(link)
       link.click()
       document.body.removeChild(link)
-      showToast('CSV backup downloaded successfully!', 'success')
+      showToast('CSV exported.', 'success')
     } catch (e) {
       showToast(`Export failed: ${e.message}`, 'error')
     }

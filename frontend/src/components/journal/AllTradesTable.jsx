@@ -342,7 +342,7 @@ export default function AllTradesTable({ trades, onEdit, onDelete, onClearAll, o
             }
           }
 
-          showToast(`✅ Imported ${importCount} Dhan trades! ${duplicateCount} duplicates skipped.`, "success");
+          showToast(`Imported ${importCount} Dhan trades (${duplicateCount} duplicates skipped).`, "success");
           setIsCsvModalOpen(false);
           setCsvFile(null);
           await onRefresh();
@@ -419,7 +419,7 @@ export default function AllTradesTable({ trades, onEdit, onDelete, onClearAll, o
                 console.error("Failed to import row: ", row);
               }
             }
-            showToast(`✅ Imported ${importCount} new trades! ${duplicateCount} duplicates skipped.`, "success");
+            showToast(`Imported ${importCount} new trades (${duplicateCount} duplicates skipped).`, "success");
             setIsCsvModalOpen(false);
             setCsvFile(null);
             await onRefresh();
@@ -491,7 +491,8 @@ export default function AllTradesTable({ trades, onEdit, onDelete, onClearAll, o
             onClick={() => setIsCsvModalOpen(true)}
             className="btn-neon btn-neon-sm flex items-center space-x-2 cursor-pointer"
           >
-            <span>📂 Import CSV</span>
+            <Upload className="w-3.5 h-3.5" />
+            <span>Import CSV</span>
           </button>
           {trades.length > 0 && onClearAll && (
             <button
@@ -530,7 +531,7 @@ export default function AllTradesTable({ trades, onEdit, onDelete, onClearAll, o
           <div className="lg:col-span-2 relative">
             <label htmlFor="searchFilter" className="block text-[10px] uppercase font-semibold text-[#475569] dark:text-gray-500 mb-1.5 font-bold">Search Instrument / Note</label>
             <div className="relative">
-              <Search className="absolute left-3 top-3 w-4 h-4 text-slate-500 dark:text-gray-650" />
+              <Search className="absolute left-3 top-3 w-4 h-4 text-slate-500 dark:text-gray-500" />
               <input
                 id="searchFilter"
                 type="text"
@@ -766,7 +767,7 @@ export default function AllTradesTable({ trades, onEdit, onDelete, onClearAll, o
                         {t.pnl_usd >= 0 ? `+${t.market === 'Stocks' || t.market === 'Options' ? '₹' : '$'}${t.pnl_usd.toFixed(2)}` : `-${t.market === 'Stocks' || t.market === 'Options' ? '₹' : '$'}${Math.abs(t.pnl_usd).toFixed(2)}`}
                       </td>
                       
-                      <td className="py-3 px-3 text-right font-mono text-red-600/80 dark:text-red-550/80 text-xs" style={getColStyle('fee')}>
+                      <td className="py-3 px-3 text-right font-mono text-red-600/80 dark:text-red-500/80 text-xs" style={getColStyle('fee')}>
                         {t.fee_usd > 0 ? `+${t.market === 'Stocks' || t.market === 'Options' ? '₹' : '$'}${t.fee_usd.toFixed(2)}` : t.fee_usd < 0 ? `-${t.market === 'Stocks' || t.market === 'Options' ? '₹' : '$'}${Math.abs(t.fee_usd).toFixed(2)}` : `${t.market === 'Stocks' || t.market === 'Options' ? '₹' : '$'}0.00`}
                       </td>
                       
@@ -784,7 +785,7 @@ export default function AllTradesTable({ trades, onEdit, onDelete, onClearAll, o
                                 {c}
                               </span>)}
                             {t.confluences.length > 2 && <span className="text-gray-400 dark:text-gray-500 text-[10px] font-bold">+{t.confluences.length - 2}</span>}
-                          </div> : <span className="text-gray-400 dark:text-gray-650">—</span>}
+                          </div> : <span className="text-gray-400 dark:text-gray-600">—</span>}
                       </td>
                       
                       <td className="py-3 px-3 text-xs max-w-xs" title={t.mistakes.join(", ")} style={getColStyle('mistakes')}>
@@ -793,7 +794,7 @@ export default function AllTradesTable({ trades, onEdit, onDelete, onClearAll, o
                                 {m}
                               </span>)}
                             {t.mistakes.length > 2 && <span className="text-gray-400 dark:text-gray-500 text-[10px] font-bold">+{t.mistakes.length - 2}</span>}
-                          </div> : <span className="text-gray-450 dark:text-gray-650">—</span>}
+                          </div> : <span className="text-gray-400 dark:text-gray-600">—</span>}
                       </td>
 
                       <td className="py-3 px-3 text-center text-xs" onClick={(e) => e.stopPropagation()} style={getColStyle('screenshot')}>
@@ -805,7 +806,7 @@ export default function AllTradesTable({ trades, onEdit, onDelete, onClearAll, o
     >
                             <Eye className="w-4 h-4 mr-1 shrink-0" />
                             <span>View</span>
-                          </a> : <span className="text-gray-450 dark:text-gray-650">—</span>}
+                          </a> : <span className="text-gray-400 dark:text-gray-600">—</span>}
                       </td>
 
                       <td className="py-3 px-3 text-center" onClick={(e) => e.stopPropagation()} style={getColStyle('actions')}>
@@ -967,7 +968,7 @@ export default function AllTradesTable({ trades, onEdit, onDelete, onClearAll, o
     id="confirmDeleteBtn"
     onClick={confirmDelete}
     disabled={isDeleting}
-    className="px-5 py-2 bg-red-600 hover:bg-red-550 text-white rounded-xl shadow-lg shadow-red-500/20 cursor-pointer outline-none flex items-center space-x-1"
+    className="px-5 py-2 bg-red-600 hover:bg-red-500 text-white rounded-xl shadow-lg shadow-red-500/20 cursor-pointer outline-none flex items-center space-x-1"
   >
                 {isDeleting ? "Deleting..." : "Delete Permanently"}
               </button>
@@ -977,7 +978,7 @@ export default function AllTradesTable({ trades, onEdit, onDelete, onClearAll, o
 
       {isClearAllOpen && <div className="fixed inset-0 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in">
           <div className="bg-white dark:bg-[#0e0b18]/95 border border-slate-200 dark:border-violet-500/15 max-w-md w-full rounded-2xl shadow-2xl p-6 relative">
-            <div className="flex items-center space-x-3 text-red-500 font-bold text-sm uppercase mb-4 border-b border-slate-150 dark:border-[#222] pb-3">
+            <div className="flex items-center space-x-3 text-red-500 font-bold text-sm uppercase mb-4 border-b border-slate-200 dark:border-[#222] pb-3">
               <Trash2 className="w-5 h-5 text-red-500" />
               <span>Double-Verification Check</span>
             </div>

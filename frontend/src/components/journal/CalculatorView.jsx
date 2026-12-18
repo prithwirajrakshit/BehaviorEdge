@@ -50,7 +50,7 @@ export default function CalculatorView() {
       <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 p-6 rounded-2xl flex flex-col md:flex-row justify-between items-start md:items-center shadow-lg gap-4">
         <div>
           <h2 className="text-xl font-bold text-[#0f172a] dark:text-white mt-2">Position Planning Suite</h2>
-          <p className="text-xs text-slate-500 dark:text-gray-500 italic mt-1">Acquire type safety and capital calculation constraints dynamically beforehand.</p>
+          <p className="text-xs text-slate-500 dark:text-gray-500 italic mt-1">Calculate position size, margin requirements, and risk-to-reward before entering a trade.</p>
         </div>
       </div>
 
@@ -176,8 +176,8 @@ export default function CalculatorView() {
   }
             <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 rounded-2xl p-6 shadow-xl flex flex-col justify-between">
               <div>
-                <h3 className="text-sm font-bold uppercase tracking-wider font-mono mb-4 text-[#0f172a] dark:text-white">Sizing Performance Results</h3>
-                {cashRisked === null ? <div className="text-center py-24 text-xs text-slate-400 dark:text-gray-500 font-mono uppercase">Provide Sizing parameters to trigger math outcome</div> : <div className="space-y-4">
+                <h3 className="text-sm font-bold uppercase tracking-wider font-mono mb-4 text-[#0f172a] dark:text-white">Position Size Results</h3>
+                {cashRisked === null ? <div className="text-center py-24 text-xs text-slate-400 dark:text-gray-500 font-mono uppercase">Enter account parameters to calculate position size</div> : <div className="space-y-4">
                     <div className="bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#222] p-4 rounded-xl flex justify-between items-center">
                       <span className="text-xs text-slate-500 dark:text-gray-400">Total Capital Risked</span>
                       <span className="text-sm font-bold text-red-600 dark:text-red-500 font-mono">${cashRisked.toFixed(2)}</span>
@@ -194,7 +194,7 @@ export default function CalculatorView() {
                     </div>
 
                     <div className="bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#242424] p-4 rounded-xl flex justify-between items-center">
-                      <span className="text-xs text-slate-650 dark:text-gray-400 font-semibold">Minimum Leverage Needed</span>
+                      <span className="text-xs text-slate-600 dark:text-gray-400 font-semibold">Minimum Leverage Needed</span>
                       <span className="text-sm font-black text-blue-600 dark:text-blue-400 font-mono">{leverageRequired}x Leverage</span>
                     </div>
                   </div>}
@@ -255,11 +255,11 @@ export default function CalculatorView() {
   }
             <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 rounded-2xl p-6 shadow-xl flex flex-col justify-between">
               <div>
-                <h3 className="text-sm font-bold uppercase tracking-wider font-mono mb-4 text-[#0f172a] dark:text-white">Risk Reward Extraction Calculations</h3>
-                {rrRatio === null ? <div className="text-center py-24 text-xs text-slate-400 dark:text-gray-500 font-mono uppercase">Provide targets to calculate profit-to-draw ratios</div> : <div className="space-y-4">
+                <h3 className="text-sm font-bold uppercase tracking-wider font-mono mb-4 text-[#0f172a] dark:text-white">Risk / Reward Breakdown</h3>
+                {rrRatio === null ? <div className="text-center py-24 text-xs text-slate-400 dark:text-gray-500 font-mono uppercase">Enter entry, stop loss, and take profit to calculate R:R</div> : <div className="space-y-4">
                     <div className="bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#222] p-4 rounded-xl flex justify-between items-center">
                       <span className="text-xs text-slate-500 dark:text-gray-400">Loss Distance Limit (Risk)</span>
-                      <span className="text-sm font-bold text-red-650 dark:text-red-400 font-mono">{stopDistance} points / units</span>
+                      <span className="text-sm font-bold text-red-600 dark:text-red-400 font-mono">{stopDistance} points / units</span>
                     </div>
 
                     <div className="bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#222] p-4 rounded-xl flex justify-between items-center">

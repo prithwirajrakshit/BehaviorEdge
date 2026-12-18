@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { LayoutDashboard, TrendingUp, Bot, Calendar, LogOut, Activity, User, BookOpen, X, MoreVertical } from 'lucide-react'
+import { LayoutDashboard, TrendingUp, Bot, Calendar, LogOut, User, BookOpen, X, MoreVertical } from 'lucide-react'
 import { getMe, API_BASE } from '../api/client'
 
 const navItems = [
@@ -115,9 +115,7 @@ export default function Sidebar({ page, setPage, onLogout, isOpen, onClose, isCo
             </div>
           )}
           <div style={{ fontFamily: 'Inter', fontSize: '0.85rem', color: 'var(--text-primary)', fontWeight: 600 }}>{username}</div>
-          <div style={{ marginLeft: 'auto' }}>
-            <span className="badge-green">LIVE</span>
-          </div>
+          <div style={{ marginLeft: 'auto', width: 7, height: 7, borderRadius: '50%', background: 'var(--green)' }} title="Signed in" />
         </div>
       </div>
 
@@ -147,16 +145,6 @@ export default function Sidebar({ page, setPage, onLogout, isOpen, onClose, isCo
           )
         })}
       </nav>
-
-      {/* System Status */}
-      <div style={{ padding: '12px 24px', borderTop: '1px solid var(--border)', borderBottom: '1px solid var(--border)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Activity size={11} color="var(--green)" />
-          <span style={{ fontFamily: 'JetBrains Mono', fontSize: '0.6rem', color: 'var(--text-secondary)', letterSpacing: '0.06em' }}>
-            All systems operational
-          </span>
-        </div>
-      </div>
 
       {/* Logout */}
       <div style={{ padding: '12px' }}>

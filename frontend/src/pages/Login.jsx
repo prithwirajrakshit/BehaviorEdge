@@ -363,7 +363,7 @@ export default function Login({ onLogin }) {
             color: 'var(--text-secondary)', letterSpacing: '0.04em',
             margin: 0, fontWeight: 300,
           }}>
-            AI-powered trading psychology platform
+            Trading psychology & risk journal
           </p>
         </div>
 

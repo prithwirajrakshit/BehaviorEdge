@@ -184,7 +184,21 @@ export default function Profile() {
               <div style={{ fontFamily: "'Instrument Serif', Georgia, serif", fontWeight: 500, fontSize: '1.6rem', color: 'var(--text-primary)' }}>
                 {me?.full_name || username}
               </div>
-              <span className="badge-green">PRO</span>
+              {(() => {
+                const tier = (me?.subscription_tier || 'free').toLowerCase()
+                return tier === 'pro' ? (
+                  <span className="badge-green">PRO</span>
+                ) : (
+                  <span style={{
+                    fontFamily: 'JetBrains Mono', fontSize: '0.6rem', letterSpacing: '0.06em',
+                    padding: '2px 8px', borderRadius: 999,
+                    background: 'var(--bg-base)', border: '1px solid var(--border)',
+                    color: 'var(--text-secondary)',
+                  }}>
+                    {tier.toUpperCase()}
+                  </span>
+                )
+              })()}
             </div>
             <div style={{ fontFamily: 'JetBrains Mono', fontSize: '0.7rem', color: 'var(--accent-light)', marginBottom: 8 }}>@{username}</div>
             {me?.bio && <div style={{ fontFamily: 'Inter', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: 8, lineHeight: 1.5 }}>{me.bio}</div>}
@@ -436,8 +450,9 @@ export default function Profile() {
           </div>
 
           {pwResult && (
-            <div style={{ marginTop: 14, padding: '10px 14px', borderRadius: 8, background: pwResult.ok ? 'var(--green-glow)' : 'var(--red-glow)', border: `1px solid ${pwResult.ok ? 'rgba(16,185,129,0.25)' : 'rgba(244,63,94,0.25)'}`, fontFamily: 'JetBrains Mono', fontSize: '0.75rem', color: pwResult.ok ? 'var(--green)' : 'var(--red)' }}>
-              {pwResult.ok ? '✅ ' : '⚠️ '}{pwResult.msg}
+            <div style={{ marginTop: 14, padding: '10px 14px', borderRadius: 8, background: pwResult.ok ? 'var(--green-glow)' : 'var(--red-glow)', border: `1px solid ${pwResult.ok ? 'rgba(16,185,129,0.25)' : 'rgba(244,63,94,0.25)'}`, fontFamily: 'JetBrains Mono', fontSize: '0.75rem', color: pwResult.ok ? 'var(--green)' : 'var(--red)', display: 'flex', alignItems: 'center', gap: 8 }}>
+              {pwResult.ok ? <CheckCircle size={13} /> : <AlertCircle size={13} />}
+              <span>{pwResult.msg}</span>
             </div>
           )}
 
@@ -457,7 +472,7 @@ export default function Profile() {
                 { label: 'Username', value: `@${username}` },
                 { label: 'Email', value: me?.email || '—' },
                 { label: 'Account Created', value: me?.created_at ? new Date(me.created_at).toLocaleDateString() : '—' },
-                { label: 'Account Type', value: 'PRO Trader' },
+                { label: 'Account Tier', value: `${((me?.subscription_tier || 'free').charAt(0).toUpperCase() + (me?.subscription_tier || 'free').slice(1))} Plan` },
               ].map(({ label, value }) => (
                 <div key={label}>
                   <div className="label" style={{ fontSize: '0.58rem', marginBottom: 3 }}>{label}</div>

@@ -27,7 +27,7 @@ export default function AICoach() {
       const res = await sendMessage({ role: 'user', content: msg })
       setMessages(prev => [...prev, res.data])
     } catch {
-      setMessages(prev => [...prev, { role: 'assistant', content: '⚠️ AI Coach unavailable. Check your API key configuration.', id: Date.now() }])
+      setMessages(prev => [...prev, { role: 'assistant', content: 'AI Coach unavailable. Check your API key configuration.', id: Date.now() }])
     }
     setLoading(false)
   }

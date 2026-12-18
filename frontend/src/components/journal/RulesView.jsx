@@ -1,6 +1,6 @@
 import { authFetch } from './utils/authFetch';
 import { useState, useEffect, useCallback } from "react";
-import { Scroll, Trash2, Edit, Save, Award, Sliders, ToggleLeft, ToggleRight, CheckSquare, XCircle } from "lucide-react";
+import { Scroll, Trash2, Edit, Save, Award, Sliders, ToggleLeft, ToggleRight, CheckSquare, XCircle, Lightbulb } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { RulesListSkeleton } from "../ui/Skeleton";
 const CATEGORIES = [
@@ -23,7 +23,7 @@ export default function RulesView({ trades, showToast }) {
     try {
       setLoading(true);
       const resRules = await authFetch("/api/trading_rules");
-      if (!resRules.ok) throw new Error("Could not pull rules directory.");
+      if (!resRules.ok) throw new Error("Unable to load trading rules.");
       const dataRules = await resRules.json();
       setRules(dataRules);
       const resChecks = await authFetch("/api/rule_checks");
@@ -114,7 +114,7 @@ export default function RulesView({ trades, showToast }) {
   const getVerdict = (rate) => {
     if (rate < 10) return { label: "Well Followed", color: "text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-500/10 border-green-200 dark:border-green-500/20" };
     if (rate <= 30) return { label: "Needs Attention", color: "text-yellow-600 dark:text-yellow-400 bg-yellow-50 dark:bg-yellow-500/10 border-yellow-200 dark:border-yellow-500/20" };
-    return { label: "Frequently Broken", color: "text-red-655 dark:text-red-400 bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/20" };
+    return { label: "Frequently Broken", color: "text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/20" };
   };
   const computePnlWhenBroken = (ruleId) => {
     const brokensForThisRule = ruleChecks.filter((rc) => rc.rule_id === ruleId && !rc.was_followed);
@@ -187,24 +187,24 @@ export default function RulesView({ trades, showToast }) {
     /* Form panel */
   }
         <div className="lg:col-span-5 bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-[#2a2a2a] rounded-2xl p-6 shadow-md dark:shadow-xl space-y-5">
-          <div className="flex items-center space-x-3 border-b border-slate-150 dark:border-[#2a2a2a] pb-3">
+          <div className="flex items-center space-x-3 border-b border-slate-200 dark:border-[#2a2a2a] pb-3">
             <Scroll className="w-5 h-5 text-blue-500 dark:text-blue-400" />
             <div>
               <h3 className="font-bold text-slate-800 dark:text-white text-sm">
-                {editingId ? "Edit Policy Rule" : "Create Trading Policy Directive"}
+                {editingId ? "Edit Trading Rule" : "Add Trading Rule"}
               </h3>
-              <p className="text-xs text-slate-400 dark:text-gray-400 italic">Formalize self-regulations and psychological risk thresholds.</p>
+              <p className="text-xs text-slate-400 dark:text-gray-400 italic">Define risk limits and discipline rules to verify before trades.</p>
             </div>
           </div>
 
           <form onSubmit={handleSaveRule} className="space-y-4">
             <div className="space-y-1">
-              <label className="text-[10px] uppercase font-mono tracking-wider text-slate-500 dark:text-gray-400 font-bold">Rule text statement</label>
+              <label className="text-[10px] uppercase font-mono tracking-wider text-slate-500 dark:text-gray-400 font-bold">Rule statement</label>
               <textarea
     value={ruleText}
     onChange={(e) => setRuleText(e.target.value)}
     placeholder="e.g. Do not risk more than 1% per trade. Avoid FOMO entries."
-    className="w-full bg-slate-50 dark:bg-[#121212] border border-slate-250 dark:border-[#2a2a2a] focus:outline-none focus:border-blue-550 rounded-xl p-3 text-xs text-slate-800 dark:text-white min-h-[90px]"
+    className="w-full bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#2a2a2a] focus:outline-none focus:border-blue-500 rounded-xl p-3 text-xs text-slate-800 dark:text-white min-h-[90px]"
     required
   />
             </div>
@@ -214,16 +214,16 @@ export default function RulesView({ trades, showToast }) {
               <select
     value={category}
     onChange={(e) => setCategory(e.target.value)}
-    className="w-full bg-slate-50 dark:bg-[#121212] border border-slate-250 dark:border-[#2a2a2a] focus:outline-none focus:border-blue-550 rounded-xl p-2.5 text-xs text-slate-800 dark:text-white"
+    className="w-full bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#2a2a2a] focus:outline-none focus:border-blue-500 rounded-xl p-2.5 text-xs text-slate-800 dark:text-white"
   >
                 {CATEGORIES.map((cat) => <option key={cat} value={cat}>{cat}</option>)}
               </select>
             </div>
 
-            <div className="flex items-center justify-between bg-slate-50 dark:bg-[#151225]/45 border border-slate-150 dark:border-violet-500/15 rounded-xl p-3">
+            <div className="flex items-center justify-between bg-slate-50 dark:bg-[#151225]/45 border border-slate-200 dark:border-violet-500/15 rounded-xl p-3">
               <div>
                 <p className="text-xs font-bold text-slate-800 dark:text-white">Active Rule Status</p>
-                <p className="text-[10px] text-slate-450 dark:text-gray-400 font-mono">Inactive rules will hide from checkout checklists</p>
+                <p className="text-[10px] text-slate-400 dark:text-gray-400 font-mono">Inactive rules are hidden from pre-trade checklists</p>
               </div>
               <button
     type="button"
@@ -257,10 +257,10 @@ export default function RulesView({ trades, showToast }) {
     /* Directory layout */
   }
         <div className="lg:col-span-7 bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-[#2a2a2a] rounded-2xl p-6 shadow-md dark:shadow-xl space-y-5">
-          <div className="border-b border-slate-150 dark:border-[#2a2a2a] pb-3 flex justify-between items-center">
+          <div className="border-b border-slate-200 dark:border-[#2a2a2a] pb-3 flex justify-between items-center">
             <div>
-              <h3 className="font-bold text-slate-800 dark:text-white text-sm">Policy Book Checklist</h3>
-              <p className="text-xs text-slate-500 dark:text-gray-500 italic">Review status and performance rates of all listed items.</p>
+              <h3 className="font-bold text-slate-800 dark:text-white text-sm">Rules Playbook</h3>
+              <p className="text-xs text-slate-500 dark:text-gray-500 italic">Track adherence across each rule.</p>
             </div>
             <span className="text-[10px] font-mono bg-pink-50 dark:bg-pink-500/10 text-[#e11d75] dark:text-[#f43f5e] border border-pink-200 dark:border-pink-500/20 px-2.5 py-1 rounded-full font-bold">
               {rules.length} total rules
@@ -272,11 +272,11 @@ export default function RulesView({ trades, showToast }) {
     const catRules = rules.filter((r) => r.category === cat);
     if (catRules.length === 0) return null;
     return <div key={cat} className="space-y-2">
-                    <p className="text-[10px] uppercase font-black font-mono tracking-widest text-slate-400 dark:text-gray-550 pl-1">{cat}</p>
+                    <p className="text-[10px] uppercase font-black font-mono tracking-widest text-slate-400 dark:text-gray-500 pl-1">{cat}</p>
                     <div className="space-y-2">
                       {catRules.map((rule) => <div
       key={rule.id}
-      className={`p-3.5 rounded-xl border transition-all flex justify-between items-center ${rule.is_active ? "bg-slate-50 dark:bg-[#151225]/45 border-slate-150 dark:border-violet-500/15 hover:border-slate-205 dark:hover:border-violet-500/25" : "bg-slate-50/50 dark:bg-[#151225]/25 border-slate-200/50 dark:border-violet-500/10 opacity-60"}`}
+      className={`p-3.5 rounded-xl border transition-all flex justify-between items-center ${rule.is_active ? "bg-slate-50 dark:bg-[#151225]/45 border-slate-200 dark:border-violet-500/15 hover:border-slate-300 dark:hover:border-violet-500/25" : "bg-slate-50/50 dark:bg-[#151225]/25 border-slate-200/50 dark:border-violet-500/10 opacity-60"}`}
     >
                           <div className="space-y-2 max-w-[70%]">
                             <p className="text-xs text-slate-700 dark:text-gray-200 font-sans leading-relaxed font-bold">{rule.rule_text}</p>
@@ -292,7 +292,7 @@ export default function RulesView({ trades, showToast }) {
                           <div className="flex items-center gap-2 shrink-0">
                             <button
       onClick={() => handleToggleActive(rule)}
-      className="text-slate-400 hover:text-slate-705 dark:text-gray-400 dark:hover:text-white transition cursor-pointer"
+      className="text-slate-400 hover:text-slate-700 dark:text-gray-400 dark:hover:text-white transition cursor-pointer"
       title={rule.is_active ? "Disable rule" : "Enable rule"}
     >
                               {rule.is_active ? <CheckSquare className="w-4 h-4 text-green-500" /> : <XCircle className="w-4 h-4 text-slate-300 dark:text-gray-600" />}
@@ -313,7 +313,7 @@ export default function RulesView({ trades, showToast }) {
                         </div>)}
                     </div>
                   </div>;
-  }) : <p className="text-center py-10 text-slate-400 dark:text-gray-550 font-mono text-xs">No policies defined. Creating one above to activate strict discipline.</p>}
+  }) : <p className="text-center py-10 text-slate-400 dark:text-gray-500 font-mono text-xs">No rules defined yet. Add your first trading rule on the left.</p>}
           </div>
         </div>
       </div>
@@ -327,7 +327,7 @@ export default function RulesView({ trades, showToast }) {
     /* SECTION B: Rules Performance Table (cols 8/12) */
   }
         <div className="lg:col-span-8 bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-[#2a2a2a] rounded-2xl p-6 shadow-md dark:shadow-xl space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-150 dark:border-[#2a2a2a] pb-3">
+          <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#2a2a2a] pb-3">
             <div className="flex items-center gap-2">
               <Award className="w-4 h-4 text-blue-500 dark:text-blue-400" />
               <div>
@@ -341,7 +341,7 @@ export default function RulesView({ trades, showToast }) {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-700 dark:text-gray-400">
               <thead>
-                <tr className="border-b border-slate-150 dark:border-violet-500/15 font-mono uppercase tracking-wider text-[10px] text-slate-400 dark:text-gray-500">
+                <tr className="border-b border-slate-200 dark:border-violet-500/15 font-mono uppercase tracking-wider text-[10px] text-slate-400 dark:text-gray-500">
                   <th className="py-2.5">Rule text</th>
                   <th className="py-2.5">Category</th>
                   <th className="py-2.5 text-center">Checked / Broken</th>
@@ -357,10 +357,10 @@ export default function RulesView({ trades, showToast }) {
                       </td>
                       <td className="py-3 text-slate-500 dark:text-gray-400 text-[10px]">{row.category}</td>
                       <td className="py-3 text-center text-slate-700 dark:text-gray-300">
-                        {row.checked} <span className="text-slate-350 dark:text-gray-600">/</span> <span className="text-red-500 dark:text-red-400">{row.broken}</span>
+                        {row.checked} <span className="text-slate-300 dark:text-gray-600">/</span> <span className="text-red-500 dark:text-red-400">{row.broken}</span>
                       </td>
                       <td className="py-3 text-center font-black text-red-600 dark:text-red-400">{row.rate}%</td>
-                      <td className={`py-3 text-right font-black ${row.pnlWhenBroken < 0 ? "text-red-600 dark:text-red-400" : row.pnlWhenBroken > 0 ? "text-green-600 dark:text-green-400" : "text-slate-400 dark:text-gray-550"}`}>
+                      <td className={`py-3 text-right font-black ${row.pnlWhenBroken < 0 ? "text-red-600 dark:text-red-400" : row.pnlWhenBroken > 0 ? "text-green-600 dark:text-green-400" : "text-slate-400 dark:text-gray-500"}`}>
                         {row.pnlWhenBroken > 0 ? "+" : ""}${row.pnlWhenBroken.toFixed(2)}
                       </td>
                       <td className="py-3 text-center pl-4">
@@ -369,7 +369,7 @@ export default function RulesView({ trades, showToast }) {
                         </span>
                       </td>
                     </tr>) : <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-400 dark:text-gray-600 italic">No historical rules checklist checks recorded. Execute checks in Pre-Trade!</td>
+                    <td colSpan={6} className="py-8 text-center text-slate-400 dark:text-gray-600 italic">No rule checks recorded yet. Complete the Pre-Trade check before logging trades.</td>
                   </tr>}
               </tbody>
             </table>
@@ -381,11 +381,11 @@ export default function RulesView({ trades, showToast }) {
   }
         <div className="lg:col-span-4 bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 rounded-2xl p-6 shadow-md dark:shadow-xl flex flex-col justify-between">
           <div>
-            <div className="flex items-center gap-2 border-b border-slate-150 dark:border-violet-500/15 pb-3 mb-4">
+            <div className="flex items-center gap-2 border-b border-slate-200 dark:border-violet-500/15 pb-3 mb-4">
               <Sliders className="w-4 h-4 text-red-500 dark:text-red-400" />
               <div>
                 <h3 className="font-bold text-slate-800 dark:text-white text-xs uppercase tracking-wide">Historical Leaks Trail</h3>
-                <p className="text-[10px] text-slate-450 dark:text-gray-400">Trend of broken rates % over the last 4 weeks.</p>
+                <p className="text-[10px] text-slate-400 dark:text-gray-400">Trend of broken rates % over the last 4 weeks.</p>
               </div>
             </div>
 
@@ -406,8 +406,8 @@ export default function RulesView({ trades, showToast }) {
                     </filter>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="stroke-slate-100 dark:stroke-violet-500/10" />
-                  <XAxis dataKey="name" stroke="currentColor" className="text-slate-405 dark:text-gray-500" fontSize={10} tickLine={false} />
-                  <YAxis stroke="currentColor" className="text-slate-405 dark:text-gray-500" fontSize={10} domain={[0, 100]} tickLine={false} />
+                  <XAxis dataKey="name" stroke="currentColor" className="text-slate-400 dark:text-gray-500" fontSize={10} tickLine={false} />
+                  <YAxis stroke="currentColor" className="text-slate-400 dark:text-gray-500" fontSize={10} domain={[0, 100]} tickLine={false} />
                   <Tooltip
                     contentStyle={{ 
                       backgroundColor: "var(--bg-card)", 
@@ -428,8 +428,9 @@ export default function RulesView({ trades, showToast }) {
             </div>
           </div>
 
-          <div className="bg-slate-50 dark:bg-[#151225]/45 p-3 rounded-xl border border-slate-150 dark:border-violet-500/15 text-[10px] text-slate-500 dark:text-gray-400 font-mono mt-4 leading-relaxed font-bold">
-            💡 <strong className="text-slate-750 dark:text-gray-300">Policy advice:</strong> A lower bars height demonstrates increasing compliance to rules across your trading sessions.
+          <div className="bg-slate-50 dark:bg-[#151225]/45 p-3 rounded-xl border border-slate-200 dark:border-violet-500/15 text-[10px] text-slate-500 dark:text-gray-400 font-mono mt-4 leading-relaxed font-bold flex items-start gap-2">
+            <Lightbulb className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+            <span><strong className="text-slate-700 dark:text-gray-300">Note:</strong> A downward trend means fewer rule breaks across your sessions.</span>
           </div>
         </div>
 

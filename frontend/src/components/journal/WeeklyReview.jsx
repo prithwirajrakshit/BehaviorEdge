@@ -102,7 +102,7 @@ export default function WeeklyReview({ trades, showToast }) {
             ← Previous Week
           </button>
           
-          <span className="text-slate-600 dark:text-gray-405 font-mono px-1 font-bold text-xs">
+          <span className="text-slate-600 dark:text-gray-400 font-mono px-1 font-bold text-xs">
             {weekStartStr} – {sundayText()}
           </span>
 
@@ -123,7 +123,7 @@ export default function WeeklyReview({ trades, showToast }) {
     /* Weekly stats summary */
   }
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 p-5 rounded-2xl shadow-md dark:shadow-xl space-y-4">
-          <h3 className="text-sm font-bold tracking-wide uppercase font-mono border-b border-slate-150 dark:border-violet-500/15 pb-3 text-slate-800 dark:text-white flex items-center gap-1.5">
+          <h3 className="text-sm font-bold tracking-wide uppercase font-mono border-b border-slate-200 dark:border-violet-500/15 pb-3 text-slate-800 dark:text-white flex items-center gap-1.5">
             <TrendingUp className="w-4 h-4 text-emerald-500 dark:text-emerald-400" />
             <span>Weekly Statistics</span>
           </h3>
@@ -131,14 +131,14 @@ export default function WeeklyReview({ trades, showToast }) {
           <div className="grid grid-cols-2 gap-4">
             <div className="bg-slate-50/20 dark:bg-[#151225]/45 p-3 rounded-xl border border-slate-200/40 dark:border-violet-500/15 text-center">
               <span className="text-[10px] text-slate-400 dark:text-gray-500 block uppercase">Net Return PnL</span>
-              <span className={`text-lg font-black block font-mono mt-1 ${weeklyNetPnl >= 0 ? "text-green-655 dark:text-green-400" : "text-red-655 dark:text-red-400"}`}>
+              <span className={`text-lg font-black block font-mono mt-1 ${weeklyNetPnl >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
                 {weeklyNetPnl >= 0 ? `+$${weeklyNetPnl.toFixed(2)}` : `-$${Math.abs(weeklyNetPnl).toFixed(2)}`}
               </span>
             </div>
 
             <div className="bg-slate-50/20 dark:bg-[#151225]/45 p-3 rounded-xl border border-slate-200/40 dark:border-violet-500/15 text-center">
               <span className="text-[10px] text-slate-400 dark:text-gray-500 block uppercase">Win Rate</span>
-              <span className="text-lg font-black block font-mono mt-1 text-green-655 dark:text-green-400">
+              <span className="text-lg font-black block font-mono mt-1 text-green-600 dark:text-green-400">
                 {weeklyWinRate.toFixed(1)}%
               </span>
             </div>
@@ -167,7 +167,7 @@ export default function WeeklyReview({ trades, showToast }) {
     /* Weekly Goal vs rules target correlation */
   }
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 p-5 rounded-2xl shadow-md dark:shadow-xl space-y-4">
-          <h3 className="text-sm font-bold tracking-wide uppercase font-mono border-b border-slate-150 dark:border-violet-500/15 pb-3 text-slate-800 dark:text-white flex items-center gap-1.5">
+          <h3 className="text-sm font-bold tracking-wide uppercase font-mono border-b border-slate-200 dark:border-violet-500/15 pb-3 text-slate-800 dark:text-white flex items-center gap-1.5">
             <Calendar className="w-4 h-4 text-blue-500 dark:text-blue-400" />
             <span>Weekly Goal Evaluation</span>
           </h3>
@@ -176,16 +176,16 @@ export default function WeeklyReview({ trades, showToast }) {
               <div className="bg-slate-50/20 dark:bg-[#151225]/45 p-4 rounded-xl border border-slate-200/40 dark:border-violet-500/15 space-y-2">
                 <div className="flex justify-between items-center">
                   <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 font-mono uppercase">Target benchmark</span>
-                  <span className={`px-2 py-0.5 rounded text-[9px] font-bold font-mono uppercase ${weeklyGoal.status === "Achieved" ? "bg-green-50 dark:bg-green-500/15 text-green-655 dark:text-green-400" : weeklyGoal.status === "Failed" ? "bg-red-50 dark:bg-red-500/15 text-red-655 dark:text-red-500" : "bg-yellow-50 dark:bg-yellow-500/15 text-yellow-650 dark:text-yellow-500"}`}>
+                  <span className={`px-2 py-0.5 rounded text-[9px] font-bold font-mono uppercase ${weeklyGoal.status === "Achieved" ? "bg-green-50 dark:bg-green-500/15 text-green-600 dark:text-green-400" : weeklyGoal.status === "Failed" ? "bg-red-50 dark:bg-red-500/15 text-red-600 dark:text-red-500" : "bg-yellow-50 dark:bg-yellow-500/15 text-yellow-600 dark:text-yellow-500"}`}>
                     {weeklyGoal.status}
                   </span>
                 </div>
                 <p className="text-xs text-slate-800 dark:text-white leading-relaxed">{weeklyGoal.goal_text}</p>
-                {weeklyGoal.pnl_target > 0 && <span className="text-[10px] text-slate-500 dark:text-gray-500 font-mono block">Weekly financial target Goal: <strong>+${weeklyGoal.pnl_target}</strong></span>}
+                {weeklyGoal.pnl_target > 0 && <span className="text-[10px] text-slate-500 dark:text-gray-500 font-mono block">Weekly PnL target: <strong>+${weeklyGoal.pnl_target}</strong></span>}
               </div>
 
-              <div className="bg-yellow-50 dark:bg-yellow-500/5 border border-yellow-250 dark:border-yellow-550/10 p-3.5 rounded-xl text-yellow-805 dark:text-neutral-300 text-xs">
-                👉 Evaluate if you was loyal to your self-declared rules. Update target status on the <strong>Goals</strong> page.
+              <div className="bg-yellow-50 dark:bg-yellow-500/5 border border-yellow-200 dark:border-yellow-500/20 p-3.5 rounded-xl text-yellow-800 dark:text-neutral-300 text-xs">
+                Review whether you followed your rules this week and update your status on the <strong>Goals</strong> page.
               </div>
             </div> : <div className="text-center py-16 space-y-3">
               <HelpCircle className="w-10 h-10 text-slate-400 dark:text-gray-600 mx-auto" />
@@ -198,7 +198,7 @@ export default function WeeklyReview({ trades, showToast }) {
   }
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 p-5 rounded-2xl shadow-md dark:shadow-xl space-y-4 flex flex-col justify-between">
           <div className="space-y-4">
-            <h3 className="text-sm font-bold tracking-wide uppercase font-mono border-b border-slate-150 dark:border-violet-500/15 pb-3 text-slate-800 dark:text-white flex items-center gap-1.5">
+            <h3 className="text-sm font-bold tracking-wide uppercase font-mono border-b border-slate-200 dark:border-violet-500/15 pb-3 text-slate-800 dark:text-white flex items-center gap-1.5">
               <Bookmark className="w-4 h-4 text-yellow-500 dark:text-yellow-400" />
               <span>Review Reflection Logs</span>
             </h3>

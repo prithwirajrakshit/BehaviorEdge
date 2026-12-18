@@ -10,7 +10,7 @@ import {
   LineChart,
   Line
 } from "recharts";
-import { AlertOctagon, TrendingUp, ShieldAlert, Award } from "lucide-react";
+import { AlertOctagon, TrendingUp, ShieldAlert, Award, Ban, Trophy, Clock, CalendarDays, Target } from "lucide-react";
 export default function MistakesView({ trades }) {
   const weights = {
     htf: parseFloat(localStorage.getItem("weight_htf") || "30"),
@@ -161,7 +161,7 @@ export default function MistakesView({ trades }) {
   }
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 rounded-2xl p-5 shadow-md dark:shadow-lg relative overflow-hidden flex flex-col justify-between">
-          <div className="flex justify-between items-center text-slate-500 dark:text-gray-405 text-xs font-bold uppercase tracking-wider mb-2">
+          <div className="flex justify-between items-center text-slate-500 dark:text-gray-400 text-xs font-bold uppercase tracking-wider mb-2">
             <span>Absolute Error Loss</span>
             <ShieldAlert className="w-5 h-5 text-red-500" />
           </div>
@@ -174,7 +174,7 @@ export default function MistakesView({ trades }) {
         </div>
 
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 rounded-2xl p-5 shadow-md dark:shadow-lg relative overflow-hidden flex flex-col justify-between">
-          <div className="flex justify-between items-center text-slate-500 dark:text-gray-405 text-xs font-bold uppercase tracking-wider mb-2">
+          <div className="flex justify-between items-center text-slate-500 dark:text-gray-400 text-xs font-bold uppercase tracking-wider mb-2">
             <span>Mistake Lost Margin</span>
             <AlertOctagon className="w-5 h-5 text-orange-500" />
           </div>
@@ -187,7 +187,7 @@ export default function MistakesView({ trades }) {
         </div>
 
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 rounded-2xl p-5 shadow-md dark:shadow-lg relative overflow-hidden flex flex-col justify-between">
-          <div className="flex justify-between items-center text-slate-500 dark:text-gray-405 text-xs font-bold uppercase tracking-wider mb-2">
+          <div className="flex justify-between items-center text-slate-500 dark:text-gray-400 text-xs font-bold uppercase tracking-wider mb-2">
             <span>Avg Error Trade Loss</span>
             <TrendingUp className="w-5 h-5 text-yellow-500" />
           </div>
@@ -200,12 +200,12 @@ export default function MistakesView({ trades }) {
         </div>
 
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 rounded-2xl p-5 shadow-md dark:shadow-lg relative overflow-hidden flex flex-col justify-between">
-          <div className="flex justify-between items-center text-slate-500 dark:text-gray-405 text-xs font-bold uppercase tracking-wider mb-2">
+          <div className="flex justify-between items-center text-slate-500 dark:text-gray-400 text-xs font-bold uppercase tracking-wider mb-2">
             <span>Avg Clean PnL</span>
             <Award className="w-5 h-5 text-emerald-500" />
           </div>
           <div>
-            <div className="text-xl lg:text-3xl font-black font-mono tracking-tight text-green-655 dark:text-green-400">
+            <div className="text-xl lg:text-3xl font-black font-mono tracking-tight text-green-600 dark:text-green-400">
               {avgLossClean < 0 ? `-$${Math.abs(avgLossClean).toFixed(2)}` : "\u2014"}
             </div>
             <p className="text-[10px] text-slate-400 dark:text-gray-500 mt-1">Average outcome when adhering to trading discipline</p>
@@ -222,11 +222,14 @@ export default function MistakesView({ trades }) {
   }
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 p-5 rounded-2xl shadow-md dark:shadow-xl space-y-4">
           <div>
-            <h3 className="text-sm font-bold text-slate-800 dark:text-white tracking-wide uppercase font-mono">🚫 Mistake Frequency Analysis</h3>
-            <p className="text-[10px] text-slate-400 dark:text-gray-500 mt-1">Categorized tracking of behavioral/psychological mistakes</p>
+            <h3 className="text-sm font-bold text-slate-800 dark:text-white tracking-wide uppercase font-mono flex items-center gap-2">
+              <Ban className="w-4 h-4 text-rose-400" />
+              <span>Mistake Frequency Analysis</span>
+            </h3>
+            <p className="text-[10px] text-slate-400 dark:text-gray-500 mt-1">Categorized tracking of behavioral mistakes</p>
           </div>
           <div className="h-64 w-full">
-            {frequencyData.length === 0 ? <div className="text-xs text-center text-slate-450 dark:text-gray-600 font-mono py-24">No mistakes logged yet! Keep it clean.</div> : <ResponsiveContainer width="100%" height="100%">
+            {frequencyData.length === 0 ? <div className="text-xs text-center text-slate-400 dark:text-gray-600 font-mono py-24">No mistakes logged yet! Keep it clean.</div> : <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={frequencyData} layout="vertical" margin={{ left: 20 }}>
                   <defs>
                     <linearGradient id="mistakeRedGlow" x1="0" y1="0" x2="1" y2="0">
@@ -242,7 +245,7 @@ export default function MistakesView({ trades }) {
                     </filter>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="stroke-slate-100 dark:stroke-[#222]" />
-                  <XAxis type="number" stroke="currentColor" className="text-slate-405 dark:text-gray-500" fontSize={10} tickLine={false} />
+                  <XAxis type="number" stroke="currentColor" className="text-slate-400 dark:text-gray-500" fontSize={10} tickLine={false} />
                   <YAxis dataKey="mistake" type="category" stroke="currentColor" className="text-slate-500 dark:text-gray-400" fontSize={10} tickLine={false} />
                   <Tooltip
                     contentStyle={{ 
@@ -285,8 +288,8 @@ export default function MistakesView({ trades }) {
                   </filter>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="stroke-slate-100 dark:stroke-[#222]" />
-                <XAxis dataKey="bucket" stroke="currentColor" className="text-slate-405 dark:text-gray-500" fontSize={10} tickLine={false} />
-                <YAxis stroke="currentColor" className="text-slate-405 dark:text-gray-500" fontSize={10} tickLine={false} />
+                <XAxis dataKey="bucket" stroke="currentColor" className="text-slate-400 dark:text-gray-500" fontSize={10} tickLine={false} />
+                <YAxis stroke="currentColor" className="text-slate-400 dark:text-gray-500" fontSize={10} tickLine={false} />
                 <Tooltip
                   contentStyle={{ 
                     backgroundColor: "var(--bg-card)", 
@@ -317,7 +320,10 @@ export default function MistakesView({ trades }) {
   }
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 p-5 rounded-2xl shadow-md dark:shadow-xl space-y-4">
           <div>
-            <h3 className="text-sm font-bold text-slate-800 dark:text-white tracking-wide uppercase font-mono">🎖️ Trade Quality Analytics</h3>
+            <h3 className="text-sm font-bold text-slate-800 dark:text-white tracking-wide uppercase font-mono flex items-center gap-2">
+              <Award className="w-4 h-4 text-violet-400" />
+              <span>Trade Quality Analytics</span>
+            </h3>
             <p className="text-[10px] text-slate-400 dark:text-gray-500 mt-1">Average PnL by setup quality bracket (A+ down to D)</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
@@ -338,8 +344,8 @@ export default function MistakesView({ trades }) {
                     </filter>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="stroke-slate-100 dark:stroke-[#222]" />
-                  <XAxis dataKey="quality" stroke="currentColor" className="text-slate-405 dark:text-gray-500" fontSize={10} tickLine={false} />
-                  <YAxis stroke="currentColor" className="text-slate-405 dark:text-gray-500" fontSize={10} tickLine={false} />
+                  <XAxis dataKey="quality" stroke="currentColor" className="text-slate-400 dark:text-gray-500" fontSize={10} tickLine={false} />
+                  <YAxis stroke="currentColor" className="text-slate-400 dark:text-gray-500" fontSize={10} tickLine={false} />
                   <Tooltip
                     contentStyle={{ 
                       backgroundColor: "var(--bg-card)", 
@@ -359,7 +365,7 @@ export default function MistakesView({ trades }) {
               </ResponsiveContainer>
             </div>
             <div className="flex flex-col justify-center gap-3">
-              <p className="text-xs text-slate-450 dark:text-gray-400 font-mono font-bold">Distribution</p>
+              <p className="text-xs text-slate-400 dark:text-gray-400 font-mono font-bold">Distribution</p>
               {qualityStats.map((item, idx) => <div key={item.quality} className="flex items-center gap-1.5 text-xs">
                   <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: QUALITY_COLORS[idx] }} />
                   <span className="text-slate-800 dark:text-white font-bold font-mono">{item.quality}:</span>
@@ -375,8 +381,11 @@ export default function MistakesView({ trades }) {
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 p-5 rounded-2xl shadow-md dark:shadow-xl space-y-4">
           <div className="flex justify-between items-center">
             <div>
-              <h3 className="text-sm font-bold text-slate-800 dark:text-white tracking-wide uppercase font-mono">🎯 Planned vs. Actual R/R</h3>
-              <p className="text-[10px] text-slate-400 dark:text-gray-500 mt-1">Measuring your R/R optimization and target extraction efficiency</p>
+              <h3 className="text-sm font-bold text-slate-800 dark:text-white tracking-wide uppercase font-mono flex items-center gap-2">
+                <Target className="w-4 h-4 text-emerald-400" />
+                <span>Planned vs. Actual R/R</span>
+              </h3>
+              <p className="text-[10px] text-slate-400 dark:text-gray-500 mt-1">Comparing target R:R against realized R:R</p>
             </div>
             <div className="text-right text-xs font-mono">
               <span className="text-slate-500 dark:text-gray-400">Planned: <strong>{avgPlannedRR.toFixed(1)}R</strong></span>
@@ -384,7 +393,7 @@ export default function MistakesView({ trades }) {
             </div>
           </div>
           <div className="h-56 w-full">
-            {rrTrendData.length === 0 ? <div className="text-xs text-center text-slate-450 dark:text-gray-600 font-mono py-24">Set Planned & Actual Risk/Rewards to log trends.</div> : <ResponsiveContainer width="100%" height="100%">
+            {rrTrendData.length === 0 ? <div className="text-xs text-center text-slate-400 dark:text-gray-600 font-mono py-24">Set Planned & Actual Risk/Rewards to log trends.</div> : <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={rrTrendData}>
                   <defs>
                     <linearGradient id="rrPlannedGlow" x1="0" y1="0" x2="0" y2="1">
@@ -404,8 +413,8 @@ export default function MistakesView({ trades }) {
                     </filter>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="currentColor" className="stroke-slate-100 dark:stroke-[#222]" />
-                  <XAxis dataKey="pair" stroke="currentColor" className="text-slate-405 dark:text-gray-500" fontSize={9} tickLine={false} />
-                  <YAxis stroke="currentColor" className="text-slate-405 dark:text-gray-500" fontSize={10} tickLine={false} />
+                  <XAxis dataKey="pair" stroke="currentColor" className="text-slate-400 dark:text-gray-500" fontSize={9} tickLine={false} />
+                  <YAxis stroke="currentColor" className="text-slate-400 dark:text-gray-500" fontSize={10} tickLine={false} />
                   <Tooltip
                     contentStyle={{ 
                       backgroundColor: "var(--bg-card)", 
@@ -438,20 +447,23 @@ export default function MistakesView({ trades }) {
   }
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 p-5 rounded-2xl shadow-md dark:shadow-xl space-y-4 lg:col-span-1 flex flex-col justify-between">
           <div>
-            <h3 className="text-sm font-bold text-slate-800 dark:text-white tracking-wide uppercase font-mono">🏆 Setup Leaderboard</h3>
-            <p className="text-[10px] text-slate-400 dark:text-gray-500 mt-1">Ranking of registered setups by net profit accumulation</p>
+            <h3 className="text-sm font-bold text-slate-800 dark:text-white tracking-wide uppercase font-mono flex items-center gap-2">
+              <Trophy className="w-4 h-4 text-amber-400" />
+              <span>Setup Leaderboard</span>
+            </h3>
+            <p className="text-[10px] text-slate-400 dark:text-gray-500 mt-1">Ranking of registered setups by net profit</p>
           </div>
           <div className="space-y-3 flex-1 overflow-y-auto max-h-[300px] mt-4 pr-1 scrollbar-thin">
-            {setupLeaderboardData.length === 0 ? <div className="text-xs text-slate-450 dark:text-gray-600 font-mono text-center py-24">No setups registered yet.</div> : setupLeaderboardData.map((item, idx) => <div key={item.setup} className="bg-slate-50 dark:bg-[#121212] border border-slate-150 dark:border-[#222] rounded-xl p-3 flex justify-between items-center transition-all hover:bg-slate-100 dark:hover:bg-[#222]/20">
+            {setupLeaderboardData.length === 0 ? <div className="text-xs text-slate-400 dark:text-gray-600 font-mono text-center py-24">No setups registered yet.</div> : setupLeaderboardData.map((item, idx) => <div key={item.setup} className="bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#222] rounded-xl p-3 flex justify-between items-center transition-all hover:bg-slate-100 dark:hover:bg-[#222]/20">
                   <div className="flex items-center gap-2">
                     <span className="text-[10px] bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-500/10 px-2 py-0.5 rounded font-mono font-bold font-mono">#{idx + 1}</span>
                     <span className="text-xs font-bold text-slate-800 dark:text-white">{item.setup}</span>
                   </div>
                   <div className="text-right font-mono text-xs">
-                    <span className={`font-black block ${item.pnl >= 0 ? "text-green-600 dark:text-green-400" : "text-red-655 dark:text-red-400"}`}>
+                    <span className={`font-black block ${item.pnl >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
                       {item.pnl >= 0 ? `+$${item.pnl.toFixed(0)}` : `-$${Math.abs(item.pnl).toFixed(0)}`}
                     </span>
-                    <span className="text-[9px] text-slate-450 dark:text-gray-500 font-bold block">WR: {item.winRate}% ({item.count} Tr)</span>
+                    <span className="text-[9px] text-slate-400 dark:text-gray-500 font-bold block">WR: {item.winRate}% ({item.count} Tr)</span>
                   </div>
                 </div>)}
           </div>
@@ -462,8 +474,11 @@ export default function MistakesView({ trades }) {
   }
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 p-5 rounded-2xl shadow-md dark:shadow-xl space-y-4 lg:col-span-2 flex flex-col justify-between">
           <div>
-            <h3 className="text-sm font-bold text-slate-800 dark:text-white tracking-wide uppercase font-mono">⌛ Periodic Market Heatmaps</h3>
-            <p className="text-[10px] text-slate-400 dark:text-gray-500 mt-1">Highlighting top-performing trading windows & days of the week</p>
+            <h3 className="text-sm font-bold text-slate-800 dark:text-white tracking-wide uppercase font-mono flex items-center gap-2">
+              <Clock className="w-4 h-4 text-violet-400" />
+              <span>Session &amp; Day Performance</span>
+            </h3>
+            <p className="text-[10px] text-slate-400 dark:text-gray-500 mt-1">Highlighting top-performing trading windows &amp; days of the week</p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mt-4 flex-1">
@@ -471,9 +486,9 @@ export default function MistakesView({ trades }) {
     /* Heatmap 1: Trading Sessions */
   }
             <div className="space-y-3">
-              <h4 className="text-xs font-bold text-slate-500 dark:text-gray-400 font-mono uppercase">⏰ Session Distribution</h4>
+              <h4 className="text-xs font-bold text-slate-500 dark:text-gray-400 font-mono uppercase">Session Distribution</h4>
               <div className="space-y-2">
-                {sessionStats.map((item) => <div key={item.session} className="relative bg-slate-50 dark:bg-[#121212] rounded-xl p-3 border border-slate-150 dark:border-[#222] overflow-hidden">
+                {sessionStats.map((item) => <div key={item.session} className="relative bg-slate-50 dark:bg-[#121212] rounded-xl p-3 border border-slate-200 dark:border-[#222] overflow-hidden">
                     <div
     className={`absolute top-0 bottom-0 left-0 opacity-[0.05]`}
     style={{
@@ -484,10 +499,10 @@ export default function MistakesView({ trades }) {
                     <div className="relative flex justify-between items-center">
                       <span className="text-xs font-bold text-slate-800 dark:text-white font-mono">{item.session}</span>
                       <div className="text-right font-mono text-xs">
-                        <span className={`font-black text-xs block ${item.pnl >= 0 ? "text-green-600 dark:text-green-400" : "text-red-655 dark:text-red-400"}`}>
+                        <span className={`font-black text-xs block ${item.pnl >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
                           {item.pnl >= 0 ? `+$${item.pnl.toFixed(0)}` : `-$${Math.abs(item.pnl).toFixed(0)}`}
                         </span>
-                        <span className="text-[9px] text-slate-450 dark:text-gray-500 font-bold uppercase tracking-wider block">Win rate: {item.winRate}%</span>
+                        <span className="text-[9px] text-slate-400 dark:text-gray-500 font-bold uppercase tracking-wider block">Win rate: {item.winRate}%</span>
                       </div>
                     </div>
                   </div>)}
@@ -498,9 +513,12 @@ export default function MistakesView({ trades }) {
     /* Heatmap 2: Days of Week */
   }
             <div className="space-y-3">
-              <h4 className="text-xs font-bold text-slate-500 dark:text-gray-400 font-mono uppercase">📅 Day of Week Distribution</h4>
+              <h4 className="text-xs font-bold text-slate-500 dark:text-gray-400 font-mono uppercase flex items-center gap-1.5">
+                <CalendarDays className="w-3.5 h-3.5" />
+                <span>Day of Week Distribution</span>
+              </h4>
               <div className="space-y-2">
-                {dayStats.map((item) => <div key={item.day} className="relative bg-slate-50 dark:bg-[#121212] rounded-xl p-3 border border-slate-150 dark:border-[#222] overflow-hidden">
+                {dayStats.map((item) => <div key={item.day} className="relative bg-slate-50 dark:bg-[#121212] rounded-xl p-3 border border-slate-200 dark:border-[#222] overflow-hidden">
                     <div
     className={`absolute top-0 bottom-0 left-0 opacity-[0.05]`}
     style={{
@@ -511,10 +529,10 @@ export default function MistakesView({ trades }) {
                     <div className="relative flex justify-between items-center">
                       <span className="text-xs font-bold text-slate-800 dark:text-white font-mono">{item.day}</span>
                       <div className="text-right font-mono text-xs">
-                        <span className={`font-black text-xs block ${item.pnl >= 0 ? "text-green-600 dark:text-green-400" : "text-red-655 dark:text-red-400"}`}>
+                        <span className={`font-black text-xs block ${item.pnl >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
                           {item.pnl >= 0 ? `+$${item.pnl.toFixed(0)}` : `-$${Math.abs(item.pnl).toFixed(0)}`}
                         </span>
-                        <span className="text-[9px] text-slate-450 dark:text-gray-500 font-bold uppercase tracking-wider block">Win rate: {item.winRate}%</span>
+                        <span className="text-[9px] text-slate-400 dark:text-gray-500 font-bold uppercase tracking-wider block">Win rate: {item.winRate}%</span>
                       </div>
                     </div>
                   </div>)}

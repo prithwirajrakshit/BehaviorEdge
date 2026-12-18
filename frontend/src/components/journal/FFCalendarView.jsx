@@ -10,7 +10,10 @@ import {
   Search,
   X,
   Upload,
-  ExternalLink
+  ExternalLink,
+  Globe,
+  FileText,
+  AlertTriangle
 } from "lucide-react";
 import { ForexCalendarSkeleton } from "../ui/Skeleton";
 const currenciesList = ["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "NZD", "CHF"];
@@ -168,7 +171,7 @@ export default function FFCalendarView({ showToast }) {
         }
 
         await Promise.all(postPromises);
-        showToast(`✅ Imported ${importedCount} events! ${skippedCount} duplicates skipped.`, 'success');
+        showToast(`Imported ${importedCount} events (${skippedCount} duplicates skipped).`, 'success');
         setSelectedFile(null);
         fetchDbEvents();
       } catch (err) {
@@ -261,7 +264,7 @@ export default function FFCalendarView({ showToast }) {
     try {
       const res = await authFetch("/api/market_events", { method: "DELETE" });
       if (res.ok) {
-        showToast("\u{1F5D1}\uFE0F All calendar events cleared successfully!", "success");
+        showToast("All calendar events cleared.", "success");
         setSelectedFile(null);
         setDbEvents([]);
         setIsConfirmClearOpen(false);
@@ -270,14 +273,14 @@ export default function FFCalendarView({ showToast }) {
         showToast("Failed to clear events.", "error");
       }
     } catch (err) {
-      showToast(err.message || "Error clearing events database.", "error");
+      showToast(err.message || "Failed to clear calendar events.", "error");
     }
   };
   const handleDeleteIndividualEvent = async (id) => {
     try {
       const res = await authFetch(`/api/market_events/${id}`, { method: "DELETE" });
       if (res.ok) {
-        showToast("\u2705 Event deleted successfully", "success");
+        showToast("Event deleted.", "success");
         setEventToDelete(null);
         fetchDbEvents();
       } else {
@@ -324,7 +327,7 @@ export default function FFCalendarView({ showToast }) {
         })
       });
       if (res.status === 201) {
-        showToast("\u2705 Manually added economic event successfully!", "success");
+        showToast("Economic event added.", "success");
         setManEvent("");
         setManForecast("");
         setManPrevious("");
@@ -366,19 +369,6 @@ export default function FFCalendarView({ showToast }) {
     } catch {
       return { ist: timeStr, est: timeStr };
     }
-  };
-  const getCurrencyFlag = (currency) => {
-    const flags = {
-      USD: "\u{1F1FA}\u{1F1F8}",
-      EUR: "\u{1F1EA}\u{1F1FA}",
-      GBP: "\u{1F1EC}\u{1F1E7}",
-      JPY: "\u{1F1EF}\u{1F1F5}",
-      CAD: "\u{1F1E8}\u{1F1E6}",
-      AUD: "\u{1F1E6}\u{1F1FA}",
-      NZD: "\u{1F1F3}\u{1F1FF}",
-      CHF: "\u{1F1E8}\u{1F1ED}"
-    };
-    return flags[currency.toUpperCase()] || "\u{1F3F3}\uFE0F";
   };
   const toggleCurrency = (currency) => {
     if (currency === "ALL") {
@@ -476,7 +466,8 @@ export default function FFCalendarView({ showToast }) {
   const renderManualForm = () => <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-blue-500/35 rounded-2xl p-6 shadow-2xl space-y-4 max-w-2xl mx-auto my-4 text-left">
       <div className="flex justify-between items-center border-b border-slate-200 dark:border-[#2d2d2d] pb-3">
         <h3 className="text-xs font-black text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-1.5 font-mono">
-          <span>📝 Add Economic Event Manually</span>
+          <FileText className="w-3.5 h-3.5 text-violet-400" />
+          <span>Add Economic Event</span>
         </h3>
         <button
     onClick={() => setShowManualForm(false)}
@@ -494,7 +485,7 @@ export default function FFCalendarView({ showToast }) {
     required
     value={manDate}
     onChange={(e) => setManDate(e.target.value)}
-    className="w-full bg-slate-50 dark:bg-[#121212] border border-slate-250 dark:border-[#2d2d2d] rounded-xl px-3.5 py-2 text-slate-850 dark:text-white focus:outline-none focus:border-blue-500 font-medium"
+    className="w-full bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#2d2d2d] rounded-xl px-3.5 py-2 text-slate-800 dark:text-white focus:outline-none focus:border-blue-500 font-medium"
   />
         </div>
 
@@ -505,7 +496,7 @@ export default function FFCalendarView({ showToast }) {
     required
     value={manTime}
     onChange={(e) => setManTime(e.target.value)}
-    className="w-full bg-slate-50 dark:bg-[#121212] border border-slate-250 dark:border-[#2d2d2d] rounded-xl px-3.5 py-2 text-slate-850 dark:text-white focus:outline-none focus:border-blue-500 font-mono font-medium"
+    className="w-full bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#2d2d2d] rounded-xl px-3.5 py-2 text-slate-800 dark:text-white focus:outline-none focus:border-blue-500 font-mono font-medium"
   />
         </div>
 
@@ -517,7 +508,7 @@ export default function FFCalendarView({ showToast }) {
     placeholder="e.g. FOMC Rate Decision"
     value={manEvent}
     onChange={(e) => setManEvent(e.target.value)}
-    className="w-full bg-slate-50 dark:bg-[#121212] border border-slate-250 dark:border-[#2d2d2d] rounded-xl px-3.5 py-2 text-slate-855 dark:text-white focus:outline-none focus:border-blue-500 font-medium"
+    className="w-full bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#2d2d2d] rounded-xl px-3.5 py-2 text-slate-800 dark:text-white focus:outline-none focus:border-blue-500 font-medium"
   />
         </div>
 
@@ -526,7 +517,7 @@ export default function FFCalendarView({ showToast }) {
           <select
     value={manCurrency}
     onChange={(e) => setManCurrency(e.target.value)}
-    className="w-full bg-slate-50 dark:bg-[#121212] border border-slate-250 dark:border-[#2d2d2d] rounded-xl px-3 py-2 text-slate-855 dark:text-white focus:outline-none focus:border-blue-500 font-bold cursor-pointer"
+    className="w-full bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#2d2d2d] rounded-xl px-3 py-2 text-slate-800 dark:text-white focus:outline-none focus:border-blue-500 font-bold cursor-pointer"
   >
             {currenciesList.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
@@ -537,11 +528,11 @@ export default function FFCalendarView({ showToast }) {
           <select
     value={manImpact}
     onChange={(e) => setManImpact(e.target.value)}
-    className="w-full bg-slate-50 dark:bg-[#121212] border border-slate-250 dark:border-[#2d2d2d] rounded-xl px-3 py-2 text-slate-855 dark:text-white focus:outline-none focus:border-blue-500 font-bold cursor-pointer"
+    className="w-full bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#2d2d2d] rounded-xl px-3 py-2 text-slate-800 dark:text-white focus:outline-none focus:border-blue-500 font-bold cursor-pointer"
   >
-            <option value="High">🔴 High Impact</option>
-            <option value="Medium">🟡 Medium Impact</option>
-            <option value="Low">🟢 Low Impact</option>
+            <option value="High">High Impact</option>
+            <option value="Medium">Medium Impact</option>
+            <option value="Low">Low Impact</option>
           </select>
         </div>
 
@@ -552,7 +543,7 @@ export default function FFCalendarView({ showToast }) {
     placeholder="e.g. 5.2%"
     value={manForecast}
     onChange={(e) => setManForecast(e.target.value)}
-    className="w-full bg-slate-50 dark:bg-[#121212] border border-slate-250 dark:border-[#2d2d2d] rounded-xl px-3.5 py-2 text-slate-855 dark:text-white focus:outline-none focus:border-blue-500 font-mono"
+    className="w-full bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#2d2d2d] rounded-xl px-3.5 py-2 text-slate-800 dark:text-white focus:outline-none focus:border-blue-500 font-mono"
   />
         </div>
 
@@ -563,7 +554,7 @@ export default function FFCalendarView({ showToast }) {
     placeholder="e.g. 5.0%"
     value={manPrevious}
     onChange={(e) => setManPrevious(e.target.value)}
-    className="w-full bg-slate-50 dark:bg-[#121212] border border-slate-250 dark:border-[#2d2d2d] rounded-xl px-3.5 py-2 text-slate-855 dark:text-white focus:outline-none focus:border-blue-500 font-mono"
+    className="w-full bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#2d2d2d] rounded-xl px-3.5 py-2 text-slate-800 dark:text-white focus:outline-none focus:border-blue-500 font-mono"
   />
         </div>
 
@@ -592,10 +583,11 @@ export default function FFCalendarView({ showToast }) {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 p-5 rounded-2xl shadow-lg">
         <div className="space-y-1">
           <h2 className="text-xl font-bold text-[#0f172a] dark:text-white tracking-tight flex items-center gap-2">
-            📅 News Calendar (Forex)
+            <CalendarDays className="w-5 h-5 text-violet-400" />
+            <span>Forex Calendar</span>
           </h2>
           <p className="text-xs text-slate-500 dark:text-gray-500 font-sans italic">
-            Verify macro-economic schedules safely to filter out news-based trade execution risks.
+            Track upcoming macro releases and filter out high-impact news risk.
           </p>
         </div>
 
@@ -603,7 +595,7 @@ export default function FFCalendarView({ showToast }) {
           <button
     onClick={() => setShowManualForm(!showManualForm)}
     className="btn-neon btn-neon-ghost btn-neon-sm cursor-pointer shrink-0"
-    title="Add economic event manually to database"
+    title="Add economic event"
   >
             <Plus className="w-3.5 h-3.5" />
             <span>Add Event</span>
@@ -611,8 +603,8 @@ export default function FFCalendarView({ showToast }) {
 
           {dbEvents.length > 0 && <button
     onClick={() => setIsConfirmClearOpen(true)}
-    className="flex items-center gap-1.5 px-3 py-2 bg-red-50 hover:bg-red-100 dark:bg-red-950/20 dark:hover:bg-red-950/40 border border-red-500/20 text-red-650 dark:text-red-400 text-xs font-bold rounded-xl transition-all cursor-pointer shrink-0"
-    title="Delete all calendar events from SQLite"
+    className="flex items-center gap-1.5 px-3 py-2 bg-red-50 hover:bg-red-100 dark:bg-red-950/20 dark:hover:bg-red-950/40 border border-red-500/20 text-red-600 dark:text-red-400 text-xs font-bold rounded-xl transition-all cursor-pointer shrink-0"
+    title="Delete all calendar events"
   >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Clear All Events</span>
@@ -632,9 +624,9 @@ export default function FFCalendarView({ showToast }) {
             
             <div className="text-center space-y-2">
               <CalendarDays className="w-12 h-12 text-blue-500 dark:text-blue-400 mx-auto" />
-              <h3 className="text-lg font-bold text-[#0f172a] dark:text-white font-sans tracking-tight">📅 News Calendar (Forex) & Import Controller</h3>
+              <h3 className="text-lg font-bold text-[#0f172a] dark:text-white font-sans tracking-tight">Import Forex Calendar</h3>
               <p className="text-xs text-slate-500 dark:text-gray-400 max-w-lg mx-auto leading-relaxed">
-                No active calendar events found in the database. Please follow these simple step-by-step instructions below to import live weekly events from your news source.
+                No economic events loaded for this week yet. Follow the steps below to import a Forex Factory CSV.
               </p>
             </div>
 
@@ -642,13 +634,13 @@ export default function FFCalendarView({ showToast }) {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-4">
               
               {/* STEP 1 */}
-              <div className="bg-slate-50 dark:bg-[#0e0b18]/30 border border-slate-100 dark:border-violet-500/10 rounded-xl p-5 space-y-3.5 hover:border-slate-350 dark:hover:border-violet-500/20 transition-all">
+              <div className="bg-slate-50 dark:bg-[#0e0b18]/30 border border-slate-100 dark:border-violet-500/10 rounded-xl p-5 space-y-3.5 hover:border-slate-300 dark:hover:border-violet-500/20 transition-all">
                 <div className="flex items-center gap-2">
                   <span className="w-6 h-6 rounded-full bg-blue-600/10 text-blue-500 dark:text-blue-400 flex items-center justify-center font-mono font-bold text-xs ring-1 ring-blue-500/20">1</span>
                   <h4 className="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Open Calendar</h4>
                 </div>
                 <p className="text-[11px] text-slate-600 dark:text-gray-400 leading-relaxed font-semibold">
-                  Go to the official Forex Factory calendar schedules dynamically to view real-time macroeconomic reports.
+                  Open the Forex Factory calendar to view this week&apos;s economic schedule.
                 </p>
                 <div className="pt-1">
                   <a 
@@ -657,62 +649,66 @@ export default function FFCalendarView({ showToast }) {
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-black text-[10px] uppercase tracking-wider rounded-lg transition-all cursor-pointer shadow"
                   >
-                    <span>🌐 Open Forex Factory Calendar</span>
+                    <Globe className="w-3.5 h-3.5" />
+                    <span>Open Forex Factory</span>
                     <ExternalLink className="w-3 h-3" />
                   </a>
                 </div>
               </div>
 
               {/* STEP 2 */}
-              <div className="bg-slate-50 dark:bg-[#0e0b18]/30 border border-slate-100 dark:border-violet-500/10 rounded-xl p-5 space-y-3.5 hover:border-slate-350 dark:hover:border-violet-500/20 transition-all">
+              <div className="bg-slate-50 dark:bg-[#0e0b18]/30 border border-slate-100 dark:border-violet-500/10 rounded-xl p-5 space-y-3.5 hover:border-slate-300 dark:hover:border-violet-500/20 transition-all">
                 <div className="flex items-center gap-2">
                   <span className="w-6 h-6 rounded-full bg-blue-600/10 text-blue-500 dark:text-blue-400 flex items-center justify-center font-mono font-bold text-xs ring-1 ring-blue-500/20">2</span>
                   <h4 className="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Filter what you need</h4>
                 </div>
                 <p className="text-[11px] text-slate-600 dark:text-gray-400 leading-relaxed font-semibold">
-                  Filter by <span className="text-slate-850 dark:text-white font-bold">USD</span> and <span className="text-slate-855 dark:text-white font-bold">EUR</span> for crypto impact events. Filter by <span className="text-red-500 dark:text-red-400 font-bold">High Impact</span> only.
+                  Filter by <span className="text-slate-800 dark:text-white font-bold">USD</span> and <span className="text-slate-800 dark:text-white font-bold">EUR</span> for major market-moving events, and select <span className="text-red-500 dark:text-red-400 font-bold">High Impact</span> only.
                 </p>
-                <div className="bg-slate-150 dark:bg-[#0e0b18]/45 border border-slate-205 dark:border-violet-500/10 p-2.5 rounded-lg flex flex-wrap gap-2 text-[10px] text-slate-500 dark:text-gray-500 font-mono">
+                <div className="bg-slate-100 dark:bg-[#0e0b18]/45 border border-slate-200 dark:border-violet-500/10 p-2.5 rounded-lg flex flex-wrap items-center gap-2.5 text-[10px] text-slate-500 dark:text-gray-500 font-mono">
                   <span className="text-slate-700 dark:text-white font-bold">Filters:</span>
-                  <span className="text-green-600 dark:text-green-400 font-bold">USD 🇺🇸</span>
-                  <span className="text-green-600 dark:text-green-400 font-bold">EUR 🇪🇺</span>
-                  <span className="text-red-600 dark:text-red-400 font-bold">High Impact 🔴</span>
+                  <span className="text-green-600 dark:text-green-400 font-bold">USD</span>
+                  <span className="text-green-600 dark:text-green-400 font-bold">EUR</span>
+                  <span className="inline-flex items-center gap-1.5 text-red-600 dark:text-red-400 font-bold">
+                    <span className="w-2 h-2 rounded-full bg-red-500" />
+                    <span>High Impact</span>
+                  </span>
                 </div>
               </div>
 
               {/* STEP 3 */}
-              <div className="bg-slate-50 dark:bg-[#0e0b18]/30 border border-slate-100 dark:border-violet-500/10 rounded-xl p-5 space-y-3.5 hover:border-slate-350 dark:hover:border-violet-500/20 transition-all">
+              <div className="bg-slate-50 dark:bg-[#0e0b18]/30 border border-slate-100 dark:border-violet-500/10 rounded-xl p-5 space-y-3.5 hover:border-slate-300 dark:hover:border-violet-500/20 transition-all">
                 <div className="flex items-center gap-2">
                   <span className="w-6 h-6 rounded-full bg-blue-600/10 text-blue-500 dark:text-blue-400 flex items-center justify-center font-mono font-bold text-xs ring-1 ring-blue-500/20">3</span>
                   <h4 className="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Download the CSV</h4>
                 </div>
                 <p className="text-[11px] text-slate-600 dark:text-gray-400 leading-relaxed font-semibold">
-                  Click the <span className="text-slate-700 dark:text-gray-200 font-bold font-sans">CSV button</span> at the top right of the Forex Factory calendar page to download this week's events on your local machine.
+                  Click the <span className="text-slate-700 dark:text-gray-200 font-bold font-sans">CSV button</span> at the top right of the Forex Factory calendar page to download this week&apos;s events.
                 </p>
                 
                 {/* Visual export element mockup */}
-                <div className="bg-slate-150 dark:bg-[#0e0b18]/45 border border-slate-205 dark:border-violet-500/10 rounded-lg p-3 flex items-center justify-between text-[11px] text-slate-600 dark:text-gray-400 font-mono">
+                <div className="bg-slate-100 dark:bg-[#0e0b18]/45 border border-slate-200 dark:border-violet-500/10 rounded-lg p-3 flex items-center justify-between text-[11px] text-slate-600 dark:text-gray-400 font-mono">
                   <div className="flex gap-2">
                     <span className="text-slate-500 dark:text-gray-500 font-bold">Export:</span>
                     <span className="text-slate-400 dark:text-gray-500 line-through">XML</span>
                     <span className="text-slate-400 dark:text-gray-500 line-through">JSON</span>
-                    <span className="text-emerald-600 dark:text-emerald-400 font-black underline border border-emerald-350 dark:border-emerald-500/35 px-1.5 py-0.5 rounded bg-white dark:bg-[#1a1a1a] shrink-0 animate-pulse">CSV</span>
+                    <span className="text-emerald-600 dark:text-emerald-400 font-black underline border border-emerald-300 dark:border-emerald-500/35 px-1.5 py-0.5 rounded bg-white dark:bg-[#1a1a1a] shrink-0">CSV</span>
                   </div>
-                  <span className="text-slate-400 dark:text-gray-505 text-[9px] italic">Top Right button</span>
+                  <span className="text-slate-400 dark:text-gray-500 text-[9px] italic">Top Right button</span>
                 </div>
               </div>
 
               {/* STEP 4 */}
-              <div className="bg-slate-50 dark:bg-[#0e0b18]/30 border border-slate-100 dark:border-violet-500/10 rounded-xl p-5 space-y-3.5 hover:border-slate-350 dark:hover:border-violet-500/20 transition-all">
+              <div className="bg-slate-50 dark:bg-[#0e0b18]/30 border border-slate-100 dark:border-violet-500/10 rounded-xl p-5 space-y-3.5 hover:border-slate-300 dark:hover:border-violet-500/20 transition-all">
                 <div className="flex items-center gap-2">
                   <span className="w-6 h-6 rounded-full bg-[#10b981]/10 text-emerald-500 dark:text-emerald-400 flex items-center justify-center font-mono font-bold text-xs ring-1 ring-[#10b981]/20">4</span>
                   <h4 className="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Import CSV Here</h4>
                 </div>
                 <p className="text-[11px] text-slate-600 dark:text-gray-400 leading-relaxed font-semibold">
-                  Drop your downloaded weekly calendar CSV directly in the interactive upload zone below to trigger instantly.
+                  Drop your downloaded weekly calendar CSV in the upload area below.
                 </p>
-                <div className="text-[10px] text-slate-400 dark:text-gray-500 italic bg-slate-100 dark:bg-[#0c0c0c]/40 px-2 py-1.5 rounded font-mono border border-slate-150 dark:border-violet-500/10">
-                  Accepts standard .csv formats only.
+                <div className="text-[10px] text-slate-400 dark:text-gray-500 italic bg-slate-100 dark:bg-[#0c0c0c]/40 px-2 py-1.5 rounded font-mono border border-slate-200 dark:border-violet-500/10">
+                  Accepts standard .csv format.
                 </div>
               </div>
 
@@ -745,8 +741,8 @@ export default function FFCalendarView({ showToast }) {
                   <Upload className={`w-8 h-8 mx-auto ${selectedFile ? 'text-blue-500' : 'text-slate-400 dark:text-gray-500'}`} />
                   {selectedFile ? (
                     <div className="space-y-1">
-                      <p className="text-xs text-slate-850 dark:text-white font-bold font-mono truncate max-w-md mx-auto">
-                        📂 {selectedFile.name}
+                      <p className="text-xs text-slate-800 dark:text-white font-bold font-mono truncate max-w-md mx-auto">
+                        {selectedFile.name}
                       </p>
                       <p className="text-[10px] text-slate-500 dark:text-gray-400 font-bold">
                         {(selectedFile.size / 1024).toFixed(1)} KB — Click to change file
@@ -754,11 +750,11 @@ export default function FFCalendarView({ showToast }) {
                     </div>
                   ) : (
                     <div className="space-y-1 font-sans">
-                      <p className="text-xs text-slate-700 dark:text-gray-250 font-bold">
-                        📂 Drop your Forex Factory CSV here or click to browse
+                      <p className="text-xs text-slate-700 dark:text-gray-200 font-bold">
+                        Drop your Forex Factory CSV here or click to browse
                       </p>
-                      <p className="text-[10px] text-slate-400 dark:text-gray-550">
-                        File suffix must be .csv format
+                      <p className="text-[10px] text-slate-400 dark:text-gray-500">
+                        Accepts .csv files
                       </p>
                     </div>
                   )}
@@ -795,12 +791,15 @@ export default function FFCalendarView({ showToast }) {
             <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 rounded-2xl p-4 flex items-center justify-between shadow-md dark:shadow-lg">
               <div className="space-y-1">
                 <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-gray-400 tracking-wider font-mono">High Impact Total</span>
-                <div className="text-2xl font-black text-red-650 dark:text-red-500 font-mono">
+                <div className="text-2xl font-black text-red-600 dark:text-red-500 font-mono">
                   {highImpactCount}
                 </div>
-                <p className="text-[10px] text-slate-450 dark:text-gray-505 font-sans italic leading-normal">🔴 High gravity volatility schedules stored</p>
+                <p className="text-[10px] text-slate-500 dark:text-gray-400 font-sans italic leading-normal inline-flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                  <span>High-impact releases this week</span>
+                </p>
               </div>
-              <div className="p-3 bg-red-50 dark:bg-red-500/10 text-red-650 dark:text-red-500 rounded-xl">
+              <div className="p-3 bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-500 rounded-xl">
                 <ShieldAlert className="w-5 h-5 bg-transparent" />
               </div>
             </div>
@@ -814,7 +813,7 @@ export default function FFCalendarView({ showToast }) {
                 <div className="text-2xl font-black text-blue-600 dark:text-blue-400 font-mono">
                   {usdEventsCount}
                 </div>
-                <p className="text-[10px] text-slate-450 dark:text-gray-505 font-sans italic leading-normal">🇺🇸 Driving core interest & market index trendlines</p>
+                <p className="text-[10px] text-slate-500 dark:text-gray-400 font-sans italic leading-normal">USD releases scheduled</p>
               </div>
               <div className="p-3 bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded-xl">
                 <CalendarDays className="w-5 h-5" />
@@ -830,11 +829,11 @@ export default function FFCalendarView({ showToast }) {
                 <div className="text-sm font-black text-slate-800 dark:text-white font-mono leading-tight">
                   {nextHighImpact.countdown || "None Scheduled"}
                 </div>
-                <p className="text-[10px] text-slate-450 dark:text-gray-505 font-sans italic leading-normal truncate" title={nextHighImpact.title}>
+                <p className="text-[10px] text-slate-500 dark:text-gray-400 font-sans italic leading-normal truncate" title={nextHighImpact.title}>
                   {nextHighImpact.countdown ? nextHighImpact.title : "No volatile events pending"}
                 </p>
               </div>
-              <div className="p-3 bg-yellow-50 dark:bg-yellow-500/10 text-yellow-650 dark:text-yellow-500 rounded-xl shrink-0">
+              <div className="p-3 bg-yellow-50 dark:bg-yellow-500/10 text-yellow-600 dark:text-yellow-500 rounded-xl shrink-0">
                 <AlertCircle className="w-5 h-5" />
               </div>
             </div>
@@ -848,7 +847,7 @@ export default function FFCalendarView({ showToast }) {
                 <div className="text-2xl font-black text-slate-700 dark:text-gray-300 font-mono">
                   {dbEvents.length}
                 </div>
-                <p className="text-[10px] text-slate-450 dark:text-gray-505 font-sans italic leading-normal">Events stored inside SQLite</p>
+                <p className="text-[10px] text-slate-500 dark:text-gray-400 font-sans italic leading-normal">Events loaded this week</p>
               </div>
               <div className="p-3 bg-slate-100 dark:bg-[#2d2d2d] text-slate-700 dark:text-gray-300 rounded-xl">
                 <CheckCircle className="w-5 h-5" />
@@ -901,9 +900,8 @@ export default function FFCalendarView({ showToast }) {
       return <button
         key={curr}
         onClick={() => toggleCurrency(curr)}
-        className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1 border ${active ? "bg-[#e11d75]/10 text-[#e11d75] dark:text-[#f43f5e] border-[#e11d75]/40" : "bg-slate-100 dark:bg-[#121212]/50 text-slate-500 dark:text-gray-400 hover:text-slate-700 dark:hover:text-white border-slate-200 dark:border-[#2d2d2d]"}`}
+        className={`px-2.5 py-1.5 rounded-lg text-xs font-bold font-mono transition-all cursor-pointer flex items-center gap-1 border ${active ? "bg-[#e11d75]/10 text-[#e11d75] dark:text-[#f43f5e] border-[#e11d75]/40" : "bg-slate-100 dark:bg-[#121212]/50 text-slate-500 dark:text-gray-400 hover:text-slate-700 dark:hover:text-white border-slate-200 dark:border-[#2d2d2d]"}`}
       >
-                        <span>{getCurrencyFlag(curr)}</span>
                         <span>{curr}</span>
                       </button>;
      })}
@@ -924,13 +922,13 @@ export default function FFCalendarView({ showToast }) {
                   </button>
                   {impactsList.map((imp) => {
       const active = selectedImpacts.includes(imp);
-      const pillIcon = imp === "High" ? "\u{1F534}" : imp === "Medium" ? "\u{1F7E1}" : "\u{1F7E2}";
+      const dotClass = imp === "High" ? "bg-red-500" : imp === "Medium" ? "bg-amber-400" : "bg-emerald-500";
       return <button
         key={imp}
         onClick={() => toggleImpact(imp)}
-        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1 border ${active ? imp === "High" ? "bg-red-500/10 text-red-500 dark:text-red-400 border-red-500/40" : imp === "Medium" ? "bg-yellow-500/10 text-yellow-600 dark:text-yellow-400 border-yellow-500/40" : "bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/40" : "bg-slate-100 dark:bg-[#121212]/50 text-slate-500 dark:text-gray-400 hover:text-slate-700 dark:hover:text-white border border-slate-200 dark:border-[#2d2d2d]"}`}
+        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${active ? imp === "High" ? "bg-red-500/10 text-red-500 dark:text-red-400 border-red-500/40" : imp === "Medium" ? "bg-yellow-500/10 text-yellow-600 dark:text-yellow-400 border-yellow-500/40" : "bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/40" : "bg-slate-100 dark:bg-[#121212]/50 text-slate-500 dark:text-gray-400 hover:text-slate-700 dark:hover:text-white border border-slate-200 dark:border-[#2d2d2d]"}`}
       >
-                        <span className="text-[10px]">{pillIcon}</span>
+                        <span className={`w-2 h-2 rounded-full ${dotClass}`} />
                         <span>{imp}</span>
                       </button>;
     })}
@@ -961,7 +959,7 @@ export default function FFCalendarView({ showToast }) {
       }
                     <div className={`p-4 rounded-xl border flex justify-between items-center ${isTodayStr ? "bg-blue-50/20 dark:bg-blue-600/10 border-blue-200/40 dark:border-blue-500/25 text-blue-700 dark:text-blue-300" : "bg-slate-100/20 dark:bg-[#151225]/45 border-slate-200/40 dark:border-violet-500/15 text-slate-700 dark:text-gray-300"}`}>
                       <h3 className="text-xs font-extrabold uppercase tracking-widest flex items-center gap-2">
-                        {isTodayStr && <span className="bg-blue-500 text-white font-mono text-[9px] px-1.5 py-0.5 rounded mr-1 animate-pulse">TODAY</span>}
+                        {isTodayStr && <span className="bg-blue-500 text-white font-mono text-[9px] px-1.5 py-0.5 rounded mr-1">TODAY</span>}
                         <span>{formatDateHeader(dateKey)}</span>
                       </h3>
                       <span className="text-[10px] font-mono opacity-60 font-semibold">{dayEvents.length} economic events</span>
@@ -984,7 +982,7 @@ export default function FFCalendarView({ showToast }) {
                             <th className="py-3 px-4 text-center font-bold">Action</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-150 dark:divide-[#222]">
+                        <tbody className="divide-y divide-slate-200 dark:divide-[#222]">
                           {dayEvents.map((e) => {
         const times = convertESTtoIST(e.time, e.date);
         const isHigh = e.impact === "High";
@@ -994,10 +992,10 @@ export default function FFCalendarView({ showToast }) {
         >
                                 <td className="py-3 px-4 font-mono font-bold text-amber-600 dark:text-yellow-500 whitespace-nowrap">{times.ist}</td>
                                 <td className="py-3 px-4 font-mono text-slate-500 dark:text-gray-400 whitespace-nowrap">{times.est}</td>
-                                <td className="py-3 px-4 font-bold whitespace-nowrap">{getCurrencyFlag(e.category)} {e.category}</td>
+                                <td className="py-3 px-4 font-bold font-mono whitespace-nowrap">{e.category}</td>
                                 <td className="py-3 px-4">
-                                  <span className={`text-[10px] px-2 py-0.5 rounded-lg font-bold flex items-center gap-1 w-max ${e.impact === "High" ? "bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-500/15" : e.impact === "Medium" ? "bg-yellow-50 dark:bg-yellow-500/10 text-yellow-600 dark:text-yellow-400 border border-yellow-250 dark:border-yellow-500/15" : "bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400 border border-green-250 dark:border-green-500/15"}`}>
-                                    <span>{e.impact === "High" ? "\u{1F534}" : e.impact === "Medium" ? "\u{1F7E1}" : "\u{1F7E2}"}</span>
+                                  <span className={`text-[10px] px-2 py-0.5 rounded-lg font-bold flex items-center gap-1.5 w-max ${e.impact === "High" ? "bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-500/15" : e.impact === "Medium" ? "bg-yellow-50 dark:bg-yellow-500/10 text-yellow-600 dark:text-yellow-400 border border-yellow-200 dark:border-yellow-500/15" : "bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400 border border-green-200 dark:border-green-500/15"}`}>
+                                    <span className={`w-1.5 h-1.5 rounded-full ${e.impact === "High" ? "bg-red-500" : e.impact === "Medium" ? "bg-amber-400" : "bg-emerald-500"}`} />
                                     <span>{e.impact}</span>
                                   </span>
                                 </td>
@@ -1033,16 +1031,17 @@ export default function FFCalendarView({ showToast }) {
           <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-6 text-left">
             <div className="flex items-center gap-3 text-red-500">
               <div className="p-3 bg-red-100 dark:bg-red-500/10 rounded-xl">
-                <Trash2 className="w-6 h-6 text-red-650 dark:text-red-500" />
+                <Trash2 className="w-6 h-6 text-red-600 dark:text-red-500" />
               </div>
               <div>
                 <h3 className="font-bold text-slate-800 dark:text-white text-lg">Clear All Events?</h3>
-                <p className="text-xs text-slate-400 dark:text-gray-400 font-mono text-[10px] tracking-wider uppercase">Forex Factory Wipe</p>
+                <p className="text-xs text-slate-400 dark:text-gray-400 font-mono text-[10px] tracking-wider uppercase">Economic Calendar</p>
               </div>
             </div>
 
-            <p className="text-xs text-slate-600 dark:text-gray-300 leading-relaxed font-sans">
-              ⚠️ Are you absolutely sure you want to completely delete ALL imported calendar events? This operation cannot be undone and will restore the landing state instructions.
+            <p className="text-xs text-slate-600 dark:text-gray-300 leading-relaxed font-sans flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <span>Are you sure you want to delete all imported calendar events? This action cannot be undone.</span>
             </p>
 
             <div className="flex justify-end gap-3 pt-2">
@@ -1051,14 +1050,14 @@ export default function FFCalendarView({ showToast }) {
     onClick={() => setIsConfirmClearOpen(false)}
     className="px-4 py-2 bg-slate-100 dark:bg-[#2a2a2a] hover:bg-slate-200 dark:hover:bg-[#333] text-slate-700 dark:text-gray-300 rounded-xl text-xs font-bold transition-all cursor-pointer"
   >
-                Cancel, Keep
+                Cancel
               </button>
               <button
     type="button"
     onClick={handleClearAllEvents}
-    className="px-4 py-2 bg-red-650 hover:bg-red-600 text-white rounded-xl text-xs font-black transition-all cursor-pointer shadow-lg shadow-red-500/10"
+    className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-black transition-all cursor-pointer shadow-lg shadow-red-500/10"
   >
-                Yes, Wipe Database
+                Delete All Events
               </button>
             </div>
           </div>
@@ -1070,16 +1069,16 @@ export default function FFCalendarView({ showToast }) {
       {eventToDelete !== null && <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in" id="delete_single_modal">
           <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-6 text-left">
             <div className="flex items-center gap-3 text-yellow-500">
-              <div className="p-3 bg-yellow-105 dark:bg-yellow-500/10 rounded-xl">
+              <div className="p-3 bg-yellow-100 dark:bg-yellow-500/10 rounded-xl">
                 <AlertCircle className="w-6 h-6 text-yellow-600 dark:text-yellow-500" />
               </div>
               <div>
                 <h3 className="font-bold text-slate-800 dark:text-white text-lg">Delete Event Entry?</h3>
-                <p className="text-xs text-slate-400 dark:text-gray-400 font-mono text-[10px] tracking-wider uppercase">Remove from schedules</p>
+                <p className="text-xs text-slate-400 dark:text-gray-400 font-mono text-[10px] tracking-wider uppercase">Remove from calendar</p>
               </div>
             </div>
 
-            <p className="text-xs text-slate-605 dark:text-gray-300 leading-relaxed font-sans">
+            <p className="text-xs text-slate-600 dark:text-gray-300 leading-relaxed font-sans">
               Are you sure you want to remove this specific economic event?
             </p>
 

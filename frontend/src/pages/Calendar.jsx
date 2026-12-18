@@ -112,7 +112,10 @@ export default function Calendar() {
                   }}>
                     <span style={{ fontFamily: 'JetBrains Mono', fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-secondary)' }}>{day}</span>
                     <div style={{ textAlign: 'center' }}>
-                      <div style={{ fontSize: '1rem', marginBottom: 2 }}>{isProfit ? '✅' : isLoss ? '❌' : '⚖️'}</div>
+                      <div style={{
+                        width: 7, height: 7, borderRadius: '50%', margin: '0 auto 5px',
+                        background: isProfit ? 'var(--green)' : isLoss ? 'var(--red)' : 'var(--accent)',
+                      }} />
                       <div style={{ fontFamily: 'JetBrains Mono', fontSize: '0.65rem', fontWeight: 700, color: isProfit ? 'var(--green)' : isLoss ? 'var(--red)' : 'var(--accent)' }}>{pnlStr}</div>
                       <div style={{ fontFamily: 'JetBrains Mono', fontSize: '0.55rem', color: 'var(--text-muted)', marginTop: 2 }}>{data.count}t</div>
                     </div>
@@ -137,9 +140,9 @@ export default function Calendar() {
 
       {/* Legend */}
       <div className="animate-fade-up stagger-2" style={{ display: 'flex', gap: 20, marginBottom: 16 }}>
-        {[['✅', 'Profit day', 'var(--green)'], ['❌', 'Loss day', 'var(--red)'], ['⚖️', 'Breakeven', 'var(--accent)']].map(([icon, label, color]) => (
-          <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: '0.8rem' }}>{icon}</span>
+        {[['Profit day', 'var(--green)'], ['Loss day', 'var(--red)'], ['Breakeven', 'var(--accent)']].map(([label, color]) => (
+          <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+            <span style={{ width: 7, height: 7, borderRadius: '50%', background: color, display: 'inline-block' }} />
             <span className="label" style={{ color, fontSize: '0.6rem' }}>{label}</span>
           </div>
         ))}

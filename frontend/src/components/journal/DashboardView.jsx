@@ -25,7 +25,15 @@ import {
   Activity,
   Calculator,
   ShieldCheck,
-  Zap
+  Zap,
+  Flame,
+  Snowflake,
+  Minus,
+  AlertTriangle,
+  AlertCircle,
+  CheckCircle2,
+  FolderOpen,
+  X
 } from "lucide-react";
 import { calculateStreak } from "./utils/streak";
 import { PerformanceDashboardSkeleton } from "../ui/Skeleton";
@@ -90,7 +98,7 @@ export default function DashboardView({ showToast, onNavigate }) {
         authFetch("/api/market_events").catch(() => null),
         authFetch("/profile/").catch(() => null)
       ]);
-      if (!sumRes.ok || !chartRes.ok || !tradesRes.ok) throw new Error("Failed to retrieve analytics databases.");
+      if (!sumRes.ok || !chartRes.ok || !tradesRes.ok) throw new Error("Failed to load analytics.");
       const sumData = await sumRes.json();
       const chartData = await chartRes.json();
       const tradesData = await tradesRes.json();
@@ -118,7 +126,7 @@ export default function DashboardView({ showToast, onNavigate }) {
       setTrades(tradesData);
       setNewsEvents(newsData);
     } catch (err) {
-      showToast(err.message || "Error occurred fetching analytics.", "error");
+      showToast(err.message || "Unable to load analytics.", "error");
     } finally {
       setLoading(false);
     }
@@ -199,19 +207,6 @@ export default function DashboardView({ showToast, onNavigate }) {
     if (b.time === "All Day") return 1;
     return (a.time || "").localeCompare(b.time || "");
   });
-  const getCurrencyFlagDashboard = (currency) => {
-    const flags = {
-      USD: "\u{1F1FA}\u{1F1F8}",
-      EUR: "\u{1F1EA}\u{1F1FA}",
-      GBP: "\u{1F1EC}\u{1F1E7}",
-      JPY: "\u{1F1EF}\u{1F1F5}",
-      CAD: "\u{1F1E8}\u{1F1E6}",
-      AUD: "\u{1F1E6}\u{1F1FA}",
-      NZD: "\u{1F1F3}\u{1F1FF}",
-      CHF: "\u{1F1E8}\u{1F1ED}"
-    };
-    return flags[currency.toUpperCase()] || "\u{1F3F3}\uFE0F";
-  };
   const getEventTimeISTandEST = (timeStr, dateStr) => {
     if (!timeStr || timeStr.toLowerCase().trim() === "all day") {
       return { ist: "All Day", est: "All Day" };
@@ -249,8 +244,8 @@ export default function DashboardView({ showToast, onNavigate }) {
     /* Consecutive Losses Warning Banner */
   }
       {showStreakWarning && <div className="bg-yellow-500/10 border border-yellow-500/30 text-yellow-500 rounded-xl p-4 flex items-center justify-between shadow-md">
-          <div className="flex items-center gap-2">
-            <span className="text-xl">⚠️</span>
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle className="w-5 h-5 shrink-0" />
             <p className="text-xs sm:text-sm font-medium">
               You're on a {streakInfo.consecutiveLosses}-loss streak. Consider reviewing your last trades before continuing.
             </p>
@@ -260,15 +255,15 @@ export default function DashboardView({ showToast, onNavigate }) {
     onClick={handleDismissStreak}
     className="p-1.5 hover:bg-yellow-500/10 rounded-lg text-yellow-500 transition-colors cursor-pointer"
   >
-            ✕
+            <X className="w-4 h-4" />
           </button>
         </div>}
 
       {
     /* Drawdown Alert Banner */
   }
-      {showDrawdownLimitWarning && <div className="bg-red-500/10 border border-red-500/30 text-red-500 rounded-xl p-4 flex items-center gap-2 shadow-md animate-pulse">
-          <span className="text-xl">🚨</span>
+      {showDrawdownLimitWarning && <div className="bg-red-500/10 border border-red-500/30 text-red-500 rounded-xl p-4 flex items-center gap-2.5 shadow-md">
+          <AlertCircle className="w-5 h-5 shrink-0" />
           <p className="text-xs sm:text-sm font-medium uppercase font-mono tracking-wider">
             DRAWDOWN ALERT: Current drawdown of {drawdownMetrics.currentDrawdownPct.toFixed(2)}% exceeds your {drawdownThresholdSetting}% limit! Stop trading or reduce risk.
           </p>
@@ -289,7 +284,7 @@ export default function DashboardView({ showToast, onNavigate }) {
             <div className={`text-xl lg:text-2xl font-black font-mono tracking-tight ${summary.totalNetPnl >= 0 ? "text-green-600 dark:text-green-500" : "text-red-600 dark:text-red-500"}`}>
               {summary.totalNetPnl >= 0 ? `+${currencySymbol}${summary.totalNetPnl.toFixed(2)}` : `-${currencySymbol}${Math.abs(summary.totalNetPnl).toFixed(2)}`}
             </div>
-            <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-1 font-sans">Accumulated earnings post margins</p>
+            <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-1 font-sans">Net realized profit &amp; loss</p>
           </div>
         </div>
 
@@ -323,7 +318,7 @@ export default function DashboardView({ showToast, onNavigate }) {
             <div className="text-xl lg:text-2xl font-black font-mono text-[#0f172a] dark:text-white tracking-tight">
               {summary.totalTrades}
             </div>
-            <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-1 font-sans">Total logged items</p>
+            <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-1 font-sans">Logged executions</p>
           </div>
         </div>
 
@@ -403,7 +398,7 @@ export default function DashboardView({ showToast, onNavigate }) {
             <div className="text-xl lg:text-2xl font-black font-mono text-red-600 dark:text-red-400 tracking-tight">
               -{currencySymbol}{summary.totalFees.toFixed(2)}
             </div>
-            <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-1 font-sans">Abs tracking fees</p>
+            <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-1 font-sans">Commissions &amp; fees paid</p>
           </div>
         </div>
 
@@ -436,8 +431,9 @@ export default function DashboardView({ showToast, onNavigate }) {
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl flex flex-col justify-between space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-[#222] pb-3">
             <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">Today's Risk Status</h3>
-            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider font-mono ${todayStatus === "locked" ? "bg-red-500/10 text-red-500 animate-pulse" : todayStatus === "target" ? "bg-green-500/10 text-green-500 animate-pulse" : "bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400"}`}>
-              {todayStatus === "locked" ? "\u{1F7E5} Locked / Hit Limit" : todayStatus === "target" ? "\u{1F3C6} Target Hit" : "\u{1F7E2} Active / On Track"}
+            <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider font-mono ${todayStatus === "locked" ? "bg-red-500/10 text-red-500" : todayStatus === "target" ? "bg-green-500/10 text-green-500" : "bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400"}`}>
+              <span className={`w-1.5 h-1.5 rounded-full ${todayStatus === "locked" ? "bg-red-500" : todayStatus === "target" ? "bg-green-500" : "bg-emerald-400"}`} />
+              <span>{todayStatus === "locked" ? "Hit Loss Limit" : todayStatus === "target" ? "Target Hit" : "Active"}</span>
             </span>
           </div>
 
@@ -459,7 +455,7 @@ export default function DashboardView({ showToast, onNavigate }) {
               </div>
               <div className="w-full bg-slate-100 dark:bg-[#151225]/45 h-2 rounded-full overflow-hidden">
                 <div
-    className={`h-full transition-all duration-300 ${lossPct >= 100 ? "bg-red-600 animate-pulse" : "bg-red-500/85"}`}
+    className={`h-full transition-all duration-300 ${lossPct >= 100 ? "bg-red-600" : "bg-red-500/85"}`}
     style={{ width: `${lossPct}%` }}
   />
               </div>
@@ -475,7 +471,7 @@ export default function DashboardView({ showToast, onNavigate }) {
               </div>
               <div className="w-full bg-slate-100 dark:bg-[#151225]/45 h-2 rounded-full overflow-hidden">
                 <div
-    className={`h-full transition-all duration-300 ${profitPct >= 100 ? "bg-green-500 animate-pulse" : "bg-green-500/85"}`}
+    className={`h-full transition-all duration-300 ${profitPct >= 100 ? "bg-green-500" : "bg-green-500/85"}`}
     style={{ width: `${profitPct}%` }}
   />
               </div>
@@ -484,11 +480,14 @@ export default function DashboardView({ showToast, onNavigate }) {
         </div>
 
         {
-    /* Card 2: 🔥 Streak Tracker */
+    /* Card 2: Streak Tracker */
   }
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl flex flex-col justify-between space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-[#222] pb-3">
-            <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">🔥 Streak Tracker</h3>
+            <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide flex items-center gap-1.5">
+              <Flame className="w-4 h-4 text-amber-400" />
+              <span>Streak Tracker</span>
+            </h3>
             <span className="text-xs font-bold font-mono text-blue-600 dark:text-blue-400 px-2 py-0.5 bg-slate-100 dark:bg-[#151225]/45 rounded border border-slate-200 dark:border-violet-500/15">
               Active
             </span>
@@ -497,9 +496,9 @@ export default function DashboardView({ showToast, onNavigate }) {
           <div className="grid grid-cols-2 gap-4 py-1">
             <div className="bg-slate-50 dark:bg-[#151225]/45 border border-slate-100 dark:border-violet-500/15 p-3 rounded-xl text-center">
               <p className="text-[10px] uppercase tracking-wider text-[#475569] dark:text-gray-400 font-semibold">Current Streak</p>
-              <h4 className="text-lg font-black font-mono mt-1 text-[#0f172a] dark:text-white">
-                {streakInfo.type === "Win" ? "\u{1F525}" : streakInfo.type === "Loss" ? "\u2744\uFE0F" : "\u2796"}{" "}
-                {streakInfo.count} {streakInfo.type !== "none" ? `${streakInfo.type}s` : "None"}
+              <h4 className="text-lg font-black font-mono mt-1 text-[#0f172a] dark:text-white inline-flex items-center justify-center gap-1.5">
+                {streakInfo.type === "Win" ? <Flame className="w-4 h-4 text-amber-400" /> : streakInfo.type === "Loss" ? <Snowflake className="w-4 h-4 text-sky-400" /> : <Minus className="w-4 h-4 text-violet-400" />}
+                <span>{streakInfo.count} {streakInfo.type !== "none" ? `${streakInfo.type}s` : "None"}</span>
               </h4>
             </div>
 
@@ -528,8 +527,11 @@ export default function DashboardView({ showToast, onNavigate }) {
   }
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl flex flex-col justify-between space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-[#222] pb-3">
-            <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">📉 Drawdown Tracker</h3>
-            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider font-mono ${showDrawdownLimitWarning ? "bg-red-500/10 text-red-500 animate-pulse" : "bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400"}`}>
+            <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide flex items-center gap-1.5">
+              <TrendingDown className="w-4 h-4 text-rose-400" />
+              <span>Drawdown Tracker</span>
+            </h3>
+            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider font-mono ${showDrawdownLimitWarning ? "bg-red-500/10 text-red-500" : "bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400"}`}>
               Drawdown: {drawdownMetrics.currentDrawdownPct.toFixed(2)}%
             </span>
           </div>
@@ -562,9 +564,9 @@ export default function DashboardView({ showToast, onNavigate }) {
                     </linearGradient>
                   </defs>
                   <Tooltip
-    contentStyle={{ backgroundColor: "#ffffff", borderColor: "#cbd5e1", color: "#0f172a", fontSize: "10px" }}
-    itemStyle={{ color: "#0f172a" }}
-    labelStyle={{ color: "#0f172a" }}
+    contentStyle={{ backgroundColor: "var(--bg-card)", borderColor: "var(--border-bright)", color: "var(--text-primary)", borderRadius: "10px", fontSize: "10px" }}
+    itemStyle={{ color: "#fb7185" }}
+    labelStyle={{ color: "var(--text-primary)" }}
     labelClassName="hidden"
   />
                   <Area type="monotone" dataKey="drawdownPct" stroke="#ef4444" fillOpacity={1} fill="url(#drawdownGrad)" strokeWidth={1.5} />
@@ -579,7 +581,8 @@ export default function DashboardView({ showToast, onNavigate }) {
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl flex flex-col justify-between space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-[#222] pb-3">
             <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide flex items-center gap-1.5">
-              <span>⚡ Key Events This Week</span>
+              <Zap className="w-4 h-4 text-amber-400" />
+              <span>Key Events This Week</span>
             </h3>
             <span className="text-[10px] uppercase font-bold font-mono tracking-wider bg-red-500/10 text-red-500 px-2 py-0.5 rounded">
               High Impact
@@ -588,8 +591,9 @@ export default function DashboardView({ showToast, onNavigate }) {
 
           <div className="flex-1 overflow-y-auto max-h-[160px] pr-1 space-y-2.5 scrollbar-thin">
             {newsEvents.length === 0 ? <div className="h-full flex flex-col items-center justify-center text-center p-4 space-y-3">
-                <p className="text-xs text-slate-500 dark:text-gray-400 font-bold leading-normal leading-relaxed">
-                  📂 Import News Calendar (Forex) CSV to see key events
+                <FolderOpen className="w-5 h-5 text-slate-400 dark:text-gray-500" />
+                <p className="text-xs text-slate-500 dark:text-gray-400 font-bold leading-relaxed">
+                  Import Forex Calendar CSV to see key events
                 </p>
                 <button
     type="button"
@@ -599,8 +603,9 @@ export default function DashboardView({ showToast, onNavigate }) {
                   Go to Calendar
                 </button>
               </div> : keyEventsThisWeek.length === 0 ? <div className="h-full flex items-center justify-center text-center p-3">
-                <p className="text-xs text-green-600 dark:text-green-400 font-bold leading-normal">
-                  ✅ No USD/EUR High-Impact events — clear to trade
+                <p className="text-xs text-green-600 dark:text-green-400 font-bold leading-normal inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>No high-impact USD/EUR events this week</span>
                 </p>
               </div> : sortedKeyEventsTable.map((e, idx) => {
     const times = getEventTimeISTandEST(e.time, e.date);
@@ -618,7 +623,7 @@ export default function DashboardView({ showToast, onNavigate }) {
                     <div className="space-y-0.5 overflow-hidden text-left">
                       <div className="flex items-center gap-1.5">
                         <span className="text-[10px] font-mono text-[#475569] dark:text-gray-500 font-bold" title={e.country}>
-                          {getCurrencyFlagDashboard(e.country)} {e.country}
+                          {e.country}
                         </span>
                         <span className="text-[9px] text-[#475569] dark:text-gray-400 font-bold bg-slate-100 dark:bg-[#1e1e1e] px-1 rounded">
                           {readableDate}
@@ -657,7 +662,7 @@ export default function DashboardView({ showToast, onNavigate }) {
     /* Chart 1 — Cumulative PnL Curve */
   }
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl space-y-4">
-          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">1. Cumulative PnL Curve (USD)</h3>
+          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">Cumulative PnL Curve</h3>
           <div className="h-72 w-full text-xs">
             {charts.cumulativePnl.length === 0 ? <div className="flex justify-center items-center h-full text-gray-400 dark:text-gray-600">No data available</div> : <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={charts.cumulativePnl} margin={{ left: -10, right: 10, top: 10, bottom: 5 }}>
@@ -699,7 +704,7 @@ export default function DashboardView({ showToast, onNavigate }) {
     /* Chart 2 — Daily PnL Bar Chart */
   }
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl space-y-4">
-          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">2. Daily Net PnL Performance</h3>
+          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">Daily Net PnL</h3>
           <div className="h-72 w-full text-xs">
             {charts.dailyPnl.length === 0 ? <div className="flex justify-center items-center h-full text-gray-400 dark:text-gray-600">No data available</div> : <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={charts.dailyPnl} margin={{ left: -10, right: 10, top: 10, bottom: 5 }}>
@@ -749,7 +754,7 @@ export default function DashboardView({ showToast, onNavigate }) {
     /* Chart 3 — Win Rate by Session */
   }
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl space-y-4">
-          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">3. Win Rate % by Trading Session</h3>
+          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">Win Rate by Session</h3>
           <div className="h-72 w-full text-xs">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={charts.winRateBySession} margin={{ left: -10, right: 10, top: 10, bottom: 5 }}>
@@ -793,7 +798,7 @@ export default function DashboardView({ showToast, onNavigate }) {
     /* Chart 4 — PnL by Setup Type */
   }
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl space-y-4">
-          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">4. PnL Performance by Setup Type</h3>
+          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">PnL by Setup</h3>
           <div className="h-72 w-full text-xs">
             {charts.pnlBySetup.length === 0 ? <div className="flex justify-center items-center h-full text-gray-400 dark:text-gray-600">No setups logged</div> : <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={charts.pnlBySetup} layout="vertical" margin={{ left: 30, right: 10, top: 10, bottom: 5 }}>
@@ -843,7 +848,7 @@ export default function DashboardView({ showToast, onNavigate }) {
     /* Chart 5 — Most Common Mistakes */
   }
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl space-y-4">
-          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">5. Mistakes Occurrences Tracker</h3>
+          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">Mistakes Breakdown</h3>
           <div className="h-72 w-full text-xs">
             {charts.mostCommonMistakes.length === 0 ? <div className="flex justify-center items-center h-full text-gray-400 dark:text-gray-600">Perfect track record! No mistakes logged.</div> : <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={charts.mostCommonMistakes} layout="vertical" margin={{ left: 40, right: 10, top: 10, bottom: 5 }}>
@@ -887,13 +892,13 @@ export default function DashboardView({ showToast, onNavigate }) {
     /* Chart 6 — Win Rate by Direction */
   }
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl space-y-4">
-          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">6. Directional Win Rate Performance</h3>
+          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">Directional Win Rate</h3>
           <div className="grid grid-cols-2 gap-4 h-72 py-6">
             {
     /* Long Card */
   }
             <div className="flex flex-col items-center justify-center bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900/30 rounded-2xl p-6 text-center select-none shadow-md">
-              <Zap className="w-8 h-8 text-green-600 dark:text-green-500 mb-3 animate-bounce" />
+              <Zap className="w-8 h-8 text-green-600 dark:text-green-500 mb-3" />
               <p className="text-xs uppercase font-semibold text-[#475569] dark:text-gray-400">Buy / Long</p>
               <h4 className="text-3xl font-black font-mono text-green-600 dark:text-green-400 mt-2">
                 {charts.winRateByDirection.longWinRate}%
@@ -905,7 +910,7 @@ export default function DashboardView({ showToast, onNavigate }) {
     /* Short Card */
   }
             <div className="flex flex-col items-center justify-center bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/30 rounded-2xl p-6 text-center select-none shadow-md">
-              <Zap className="w-8 h-8 text-red-600 dark:text-red-500 mb-3 animate-bounce" />
+              <Zap className="w-8 h-8 text-red-600 dark:text-red-500 mb-3" />
               <p className="text-xs uppercase font-semibold text-[#475569] dark:text-gray-400">Sell / Short</p>
               <h4 className="text-3xl font-black font-mono text-red-600 dark:text-red-400 mt-2">
                 {charts.winRateByDirection.shortWinRate}%
@@ -919,7 +924,7 @@ export default function DashboardView({ showToast, onNavigate }) {
     /* Chart 8 — Outcome Distribution (Donut Chart) -- Show early before confluence table if desired */
   }
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl space-y-4">
-          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">8. Trade Outcomes Balance Distribution</h3>
+          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">Trade Outcomes</h3>
           <div className="flex flex-col sm:flex-row items-center justify-around h-72 select-none">
             {donutData.length === 0 ? <div className="text-gray-400 dark:text-gray-600 text-xs">No outcome records</div> : <>
                 <div className="h-56 w-56">
@@ -984,7 +989,7 @@ export default function DashboardView({ showToast, onNavigate }) {
     /* Chart 7 — Confluences Performance (Inline Table) */
   }
         <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl space-y-4">
-          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">7. Confluences Performance Tracker</h3>
+          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">Confluences Performance</h3>
           <div className="overflow-y-auto h-72 pr-1 border border-[#e2e8f0] dark:border-[#222] rounded-xl bg-slate-50/50 dark:bg-[#121212]/50">
             <table className="w-full text-xs font-sans text-left">
               <thead>

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { getProfile, getRules, preTradeCheck } from '../api/client'
-import { CheckCircle, AlertTriangle, ShieldCheck, ShieldX, Brain, Lock, Unlock } from 'lucide-react'
+import { CheckCircle, AlertTriangle, ShieldCheck, ShieldX, Brain, Lock, Unlock, ClipboardCheck } from 'lucide-react'
 import { GlowCard } from '../components/GlowCard'
 import AddTradeForm from '../components/journal/AddTradeForm'
 import { authFetch } from '../components/journal/utils/authFetch'
@@ -135,14 +135,17 @@ export default function TradeLogger() {
             </div>
             <div>
               <div style={{ fontFamily: 'Inter', fontWeight: 700, fontSize: '1rem', color: 'var(--text-primary)' }}>Pre-Trade Psychological Gate</div>
-              <div className="label" style={{ fontSize: '0.58rem', marginTop: 1 }}>Complete this before every trade — Module 2</div>
+              <div className="label" style={{ fontSize: '0.58rem', marginTop: 1 }}>Complete before logging a new trade</div>
             </div>
           </div>
 
           {/* Rules checklist */}
           {rules.length > 0 && (
             <div style={{ marginBottom: 20 }}>
-              <div className="label" style={{ marginBottom: 10 }}>📋 Rule Verification — check each rule you have satisfied</div>
+              <div className="label" style={{ marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <ClipboardCheck size={12} color="var(--accent-light)" />
+                <span>Rule Verification — confirm each rule</span>
+              </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {rules.map((rule, i) => (
                   <div key={rule.id} onClick={() => setCheckedRules(prev => ({ ...prev, [rule.id]: !prev[rule.id] }))}
@@ -158,8 +161,9 @@ export default function TradeLogger() {
                 ))}
               </div>
               {!allRulesChecked && (
-                <div style={{ marginTop: 8, fontFamily: 'JetBrains Mono', fontSize: '0.65rem', color: 'var(--amber)' }}>
-                  ⚠️ Check all rules before proceeding
+                <div style={{ marginTop: 8, fontFamily: 'JetBrains Mono', fontSize: '0.65rem', color: 'var(--amber)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <AlertTriangle size={12} />
+                  <span>Check all rules before proceeding</span>
                 </div>
               )}
             </div>
@@ -238,7 +242,7 @@ export default function TradeLogger() {
                 {gateResult.approved ? <ShieldCheck size={18} color="var(--green)" /> : <ShieldX size={18} color="var(--red)" />}
                 <div>
                   <div style={{ fontFamily: 'JetBrains Mono', fontWeight: 700, fontSize: '0.8rem', color: gateResult.approved ? 'var(--green)' : 'var(--red)', letterSpacing: '0.05em' }}>
-                    {gateResult.approved ? '✅ PSYCHOLOGICAL CHECK PASSED — You may proceed' : '🚫 TRADE NOT RECOMMENDED'}
+                    {gateResult.approved ? 'PSYCHOLOGICAL CHECK PASSED — You may proceed' : 'TRADE NOT RECOMMENDED'}
                   </div>
                   {!gateResult.approved && gateResult.block_reasons.map((r, i) => (
                     <div key={i} style={{ fontFamily: 'Inter', fontSize: '0.78rem', color: 'var(--red)', opacity: 0.85, marginTop: 4 }}>→ {r}</div>
@@ -249,7 +253,10 @@ export default function TradeLogger() {
               {/* AI assessment */}
               {gateResult.ai_assessment && !gateResult.ai_assessment.startsWith('AI Coach unavailable') && (
                 <div style={{ padding: '14px 16px', background: 'var(--bg-elevated)', border: '1px solid var(--border)', borderLeft: '2px solid var(--accent)', borderRadius: 10 }}>
-                  <div className="label" style={{ color: 'var(--accent)', marginBottom: 8, fontSize: '0.6rem' }}>🧠 BEHAVIUREDGE AI ASSESSMENT</div>
+                  <div className="label" style={{ color: 'var(--accent)', marginBottom: 8, fontSize: '0.6rem', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Brain size={11} />
+                    <span>Behavioral Assessment</span>
+                  </div>
                   <div style={{ fontFamily: 'Inter', fontSize: '0.85rem', color: 'var(--text-primary)', lineHeight: 1.6 }}>{gateResult.ai_assessment}</div>
                 </div>
               )}

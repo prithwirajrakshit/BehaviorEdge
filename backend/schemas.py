@@ -75,6 +75,7 @@ class UserOut(BaseModel):
     website: Optional[str] = None
     twitter: Optional[str] = None
     experience_level: Optional[str] = None
+    subscription_tier: Optional[str] = "free"
     created_at: datetime
 
     class Config:
