@@ -5,12 +5,10 @@ import {
   PlusCircle,
   Image,
   Calendar,
-  DollarSign,
   AlertOctagon,
   ClipboardCheck,
   Target,
   Calculator,
-  Globe,
   Newspaper,
   CheckSquare,
   Settings
@@ -21,14 +19,12 @@ import DashboardView from '../components/journal/DashboardView'
 import AllTradesTable from '../components/journal/AllTradesTable'
 import AddTradeForm from '../components/journal/AddTradeForm'
 import WeeklyCalendar from '../components/journal/WeeklyCalendar'
-import FeesAnalytics from '../components/journal/FeesAnalytics'
 import SettingsView from '../components/journal/SettingsView'
 import WeeklyReview from '../components/journal/WeeklyReview'
 import MistakesView from '../components/journal/MistakesView'
 import GoalsView from '../components/journal/GoalsView'
 import CalculatorView from '../components/journal/CalculatorView'
 import GalleryView from '../components/journal/GalleryView'
-import NewsEventsView from '../components/journal/NewsEventsView'
 import FFCalendarView from '../components/journal/FFCalendarView'
 import RulesView from '../components/journal/RulesView'
 import { ToastNotification } from '../components/journal/Toast'
@@ -237,7 +233,6 @@ export default function JournalWorkspace() {
       title: 'Analysis',
       items: [
         { id: 'calendar', label: 'Weekly Calendar', icon: Calendar },
-        { id: 'fees', label: 'Fees & Drag', icon: DollarSign },
         { id: 'mistakes', label: 'Mistakes Log', icon: AlertOctagon },
         { id: 'weekly_review', label: 'Weekly Reviews', icon: ClipboardCheck }
       ]
@@ -247,7 +242,6 @@ export default function JournalWorkspace() {
       items: [
         { id: 'goals', label: 'Weekly Goals', icon: Target },
         { id: 'calculator', label: 'Position Calculator', icon: Calculator },
-        { id: 'news', label: 'Macro Events', icon: Globe },
         { id: 'ff_calendar', label: 'Forex Calendar', icon: Newspaper },
         { id: 'rules', label: 'Trading Rules', icon: CheckSquare }
       ]
@@ -266,14 +260,12 @@ export default function JournalWorkspace() {
       case 'trades': return 'Trade Directory'
       case 'add': return editingTrade ? 'Edit Trade Diary' : 'Add Trade Record'
       case 'calendar': return 'Weekly Calendar'
-      case 'fees': return 'Fees & Commissions'
       case 'settings': return 'System Settings'
       case 'weekly_review': return 'Weekly Review Assessment'
       case 'mistakes': return 'Discipline Analytics & Mistakes'
       case 'goals': return 'Progress Milestones & Goals'
       case 'calculator': return 'Position Planning Suite'
       case 'gallery': return 'Screenshots Gallery'
-      case 'news': return 'Macro Calendar & Impact News'
       case 'ff_calendar': return 'Forex Calendar'
       case 'rules': return 'Standard Operating Rules Checklist'
       default: return 'TradeLog Workspace'
@@ -424,13 +416,6 @@ export default function JournalWorkspace() {
                 />
               )}
 
-              {currentPage === 'fees' && (
-                <FeesAnalytics
-                  showToast={showToast}
-                  trades={trades}
-                />
-              )}
-
               {currentPage === 'settings' && (
                 <SettingsView
                   trades={trades}
@@ -469,13 +454,6 @@ export default function JournalWorkspace() {
                   trades={trades}
                   onNavigate={setCurrentPage}
                   onEditTrade={handleTriggerEdit}
-                />
-              )}
-
-              {currentPage === 'news' && (
-                <NewsEventsView
-                  trades={trades}
-                  showToast={showToast}
                 />
               )}
 
