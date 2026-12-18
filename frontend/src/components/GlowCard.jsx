@@ -71,6 +71,10 @@ export function GlowCard({
     return () => document.removeEventListener('pointermove', syncPointer)
   }, [])
 
+  const cleanStyle = style
+    ? Object.fromEntries(Object.entries(style).filter(([, v]) => v !== undefined))
+    : {}
+
   const inlineStyles = {
     // --hue is a live calc: cursor X sweeps hue from --hue-base to
     // --hue-base + --spread (e.g. deep pink → light pink across the palette).
@@ -101,7 +105,7 @@ export function GlowCard({
     borderRadius: 'calc(var(--radius) * 1px)',
     ...(width !== undefined && { width: typeof width === 'number' ? `${width}px` : width }),
     ...(height !== undefined && { height: typeof height === 'number' ? `${height}px` : height }),
-    ...style,
+    ...cleanStyle,
   }
 
   return (

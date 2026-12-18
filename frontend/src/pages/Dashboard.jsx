@@ -13,8 +13,10 @@ function MetricCard({ label, value, sub, color, icon: Icon, delay, glow }) {
   return (
     <GlowCard glowColor="purple" className={`animate-fade-up stagger-${delay}`} style={{
       padding: '20px 22px',
-      borderColor: glow ? 'rgba(124,58,237,0.2)' : undefined,
-      boxShadow: glow ? '0 0 24px rgba(124,58,237,0.08)' : undefined,
+      ...(glow ? {
+        borderColor: 'rgba(124,58,237,0.2)',
+        boxShadow: '0 0 24px rgba(124,58,237,0.08)',
+      } : {}),
     }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
         <div className="label" style={{ marginBottom: 10 }}>{label}</div>
