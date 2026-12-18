@@ -873,7 +873,7 @@ export default function FFCalendarView({ showToast }) {
       placeholder="Search events by name e.g. CPI, Jobs..."
       value={searchQuery}
       onChange={(e) => setSearchQuery(e.target.value)}
-      className="w-full bg-slate-50/20 dark:bg-black/25 border border-slate-200/40 dark:border-violet-500/15 focus:border-blue-500 focus:outline-none rounded-xl pl-9.5 pr-4 py-2 text-xs text-slate-800 dark:text-white placeholder-slate-400 dark:placeholder-gray-500"
+      className="w-full bg-slate-50/20 dark:bg-black/25 border border-slate-200/40 dark:border-violet-500/15 focus:border-blue-500 focus:outline-none rounded-xl pl-10 pr-4 py-2 text-xs text-slate-800 dark:text-white placeholder-slate-400 dark:placeholder-gray-500"
     />
               </div>
 

@@ -84,14 +84,13 @@ export function GlowCard({
     '--saturation': saturation,
     '--lightness': lightness,
     '--radius': '16',          // matches .card's 16px radius elsewhere on the site
-    '--border': '1.5',
     '--backdrop': 'var(--bg-card)',
     '--backup-border': 'var(--border)',
     '--size': '150',
     '--border-spot-opacity': '0.9',
     '--bg-spot-opacity': '0.30',
     '--bloom-opacity': '0.50',
-    '--border-size': 'calc(var(--border, 1.5) * 1px)',
+    '--border-size': '1.5px',
     '--spotlight-size': 'calc(var(--size, 200) * 1px)',
     // No in-body spotlight — body uses the solid card backdrop so only the
     // border traces (index.css ::before/::after) light up under the cursor.

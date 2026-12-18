@@ -613,6 +613,11 @@ h6 {
   padding-left: 36px !important;
 }
 
+.dark .journal-workspace input.pl-10,
+.journal-workspace input.pl-10 {
+  padding-left: 38px !important;
+}
+
 .journal-workspace input:focus,
 .journal-workspace textarea:focus,
 .journal-workspace select:focus {
@@ -758,6 +763,7 @@ h6 {
 .dark .journal-workspace .border-slate-200,
 .dark .journal-workspace .border-slate-100,
 .dark .journal-workspace .dark\:border-\[\#2a2a2a\],
+.dark .journal-workspace .dark\:border-\[\#2d2d2d\],
 .dark .journal-workspace .dark\:border-\[\#222\] {
   border-color: var(--border) !important;
 }
@@ -765,6 +771,11 @@ h6 {
 .dark .journal-workspace .border-b {
   border-bottom-width: 1px !important;
   border-bottom-color: var(--border) !important;
+}
+
+.dark .journal-workspace .border-t {
+  border-top-width: 1px !important;
+  border-top-color: var(--border) !important;
 }
 
 /* ── Responsive Layout & Mobile UI Controls ─────────────────────────── */

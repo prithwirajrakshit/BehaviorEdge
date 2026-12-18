@@ -24,7 +24,6 @@ export function useWorkspaceGlow(trigger) {
           card.style.setProperty('--saturation', '70')
           card.style.setProperty('--lightness', '65')
           card.style.setProperty('--radius', '16')
-          card.style.setProperty('--border', '1.5')
           card.style.setProperty('--border-size', '1.5px')
           card.style.setProperty('--spotlight-size', '150px')
           card.style.setProperty('--border-spot-opacity', '0.9')
