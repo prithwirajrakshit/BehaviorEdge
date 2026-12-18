@@ -379,26 +379,6 @@ export default function FFCalendarView({ showToast }) {
     };
     return flags[currency.toUpperCase()] || "\u{1F3F3}\uFE0F";
   };
-  const parseValueFraction = (valStr) => {
-    if (!valStr) return null;
-    const matches = valStr.match(/[-+]?[0-9]*\.?[0-9]+/);
-    if (!matches) return null;
-    let parsed = parseFloat(matches[0]);
-    if (valStr.toUpperCase().includes("M")) parsed *= 1e3;
-    if (valStr.toUpperCase().includes("B")) parsed *= 1e6;
-    return parsed;
-  };
-  const getActualVsForecastColor = (actual, forecast, title) => {
-    if (!actual) return "text-gray-500 font-bold italic text-[11px]";
-    if (!forecast) return "text-white font-bold font-mono text-xs";
-    const actNum = parseValueFraction(actual);
-    const forNum = parseValueFraction(forecast);
-    if (actNum === null || forNum === null) return "text-white font-bold font-mono text-xs";
-    if (actNum === forNum) return "text-gray-300 font-medium font-mono text-xs";
-    const isHigherBetter = actNum > forNum;
-    const normalizedHigherBetter = title.toLowerCase().includes("unemployment") || title.toLowerCase().includes("cpi") ? !isHigherBetter : isHigherBetter;
-    return normalizedHigherBetter ? "text-green-400 font-black font-mono text-xs" : "text-red-400 font-black font-mono text-xs";
-  };
   const toggleCurrency = (currency) => {
     if (currency === "ALL") {
       if (selectedCurrencies.length === currenciesList.length) {
@@ -1003,7 +983,6 @@ export default function FFCalendarView({ showToast }) {
                             <th className="py-3 px-4 font-bold">Event</th>
                             <th className="py-3 px-4 text-right font-bold">Forecast</th>
                             <th className="py-3 px-4 text-right font-bold">Previous</th>
-                            <th className="py-3 px-4 text-right font-bold">Actual</th>
                             <th className="py-3 px-4 text-center font-bold">Action</th>
                           </tr>
                         </thead>
@@ -1027,11 +1006,6 @@ export default function FFCalendarView({ showToast }) {
                                 <td className="py-3 px-4 font-semibold leading-snug">{e.title}</td>
                                 <td className="py-3 px-4 text-right font-mono text-slate-500 dark:text-gray-400">{e.forecast || "\u2014"}</td>
                                 <td className="py-3 px-4 text-right font-mono text-slate-500 dark:text-gray-400">{e.previous || "\u2014"}</td>
-                                <td className="py-3 px-4 text-right font-mono font-bold">
-                                  <span className={getActualVsForecastColor(e.actual, e.forecast, e.title)}>
-                                    {e.actual || "Pending"}
-                                  </span>
-                                </td>
                                 <td className="py-3 px-4 text-center">
                                   <button
           onClick={() => e.id && setEventToDelete(e.id)}
