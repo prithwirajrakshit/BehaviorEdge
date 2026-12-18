@@ -86,7 +86,7 @@ export default function Profile() {
       fd.append('file', file)
       const res = await uploadAvatar(fd)
       setMe(res.data)
-    } catch (e) { setIdentityError('Avatar upload failed') }
+    } catch { setIdentityError('Avatar upload failed') }
     setAvatarUploading(false)
   }
 
@@ -94,7 +94,7 @@ export default function Profile() {
     try {
       const res = await deleteAvatar()
       setMe(res.data)
-    } catch {}
+    } catch (err) { console.error(err) }
   }
 
   // ── Risk ──
@@ -111,21 +111,6 @@ export default function Profile() {
       setTimeout(() => setRiskSaved(false), 3000)
     } catch (e) { setRiskError(e.response?.data?.detail || 'Failed to save') }
     setRiskSaving(false)
-  }
-
-  // ── Rules ──
-  const handleAddRule = async () => {
-    if (!newRule.trim()) return
-    setAddingRule(true)
-    try { const res = await addRule({ rule_text: newRule.trim() }); setRules(p => [...p, res.data]); setNewRule('') } catch {}
-    setAddingRule(false)
-  }
-  const handleEditSave = async (id) => {
-    if (!editText.trim()) return
-    try { const res = await updateRule(id, { rule_text: editText.trim() }); setRules(p => p.map(r => r.id === id ? res.data : r)); setEditingId(null) } catch {}
-  }
-  const handleDelete = async (id) => {
-    try { await deleteRule(id); setRules(p => p.filter(r => r.id !== id)) } catch {}
   }
 
   // ── Password ──

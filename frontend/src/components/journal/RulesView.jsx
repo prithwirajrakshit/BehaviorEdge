@@ -1,5 +1,5 @@
 import { authFetch } from './utils/authFetch';
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Scroll, Trash2, Edit, Save, Award, Sliders, ToggleLeft, ToggleRight, CheckSquare, XCircle } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 const CATEGORIES = [
@@ -18,7 +18,7 @@ export default function RulesView({ trades, showToast }) {
   const [ruleText, setRuleText] = useState("");
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [isActive, setIsActive] = useState(true);
-  const fetchRulesAndChecks = async () => {
+  const fetchRulesAndChecks = useCallback(async () => {
     try {
       setLoading(true);
       const resRules = await authFetch("/api/trading_rules");
@@ -35,10 +35,10 @@ export default function RulesView({ trades, showToast }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
   useEffect(() => {
     fetchRulesAndChecks();
-  }, []);
+  }, [fetchRulesAndChecks]);
   const resetForm = () => {
     setEditingId(null);
     setRuleText("");

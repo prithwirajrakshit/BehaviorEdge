@@ -1,19 +1,5 @@
-import { createContext, useContext, useEffect, useState } from 'react'
-import { createClient } from '@supabase/supabase-js'
-
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://dummy-supabase-project.supabase.co'
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.dummy_key'
-
-export const supabase = createClient(supabaseUrl, supabaseAnonKey)
-
-const AuthContext = createContext({
-  user: null,
-  loading: true,
-  loginWithPassword: async () => {},
-  signUp: async () => {},
-  loginWithGoogle: async () => {},
-  logout: async () => {}
-})
+import { useEffect, useState } from 'react'
+import { AuthContext, supabase } from './useAuth'
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
@@ -93,5 +79,3 @@ export function AuthProvider({ children }) {
     </AuthContext.Provider>
   )
 }
-
-export const useAuth = () => useContext(AuthContext)

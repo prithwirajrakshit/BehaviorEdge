@@ -44,9 +44,10 @@ export function GlowCard({
   glowColor = 'purple', // 'purple' | 'green' | 'red' | 'orange' | 'amber' | 'blue' | 'pink' — matches index.css theme tokens (pink is a standalone accent, not a theme token)
   width,
   height,
-  as: Tag = 'div',
+  as = 'div',
   ...rest
 }) {
+  const Tag = as
   const cardRef = useRef(null)
   const { hue, saturation, lightness, spread } = GLOW_COLORS[glowColor] || GLOW_COLORS.purple
 

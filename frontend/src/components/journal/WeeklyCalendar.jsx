@@ -23,7 +23,8 @@ export default function WeeklyCalendar({ trades, showToast }) {
         const data = await res.json();
         setDailyNotes(data);
       }
-    } catch (err) {
+    } catch {
+      // Ignore initial daily notes fetch failure
     }
   };
   useEffect(() => {

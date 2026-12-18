@@ -93,11 +93,6 @@ export default function MistakesView({ trades }) {
     };
   });
   const QUALITY_COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#78716c"];
-  const qualityPieData = qualityStats.filter((q) => q.count > 0).map((q, idx) => ({
-    name: `Quality ${q.quality}`,
-    value: q.count,
-    color: QUALITY_COLORS[idx % QUALITY_COLORS.length] || "#444444"
-  }));
   const plannedRREff = trades.filter((t) => (t.planned_rr || 0) > 0);
   const avgPlannedRR = plannedRREff.length > 0 ? plannedRREff.reduce((acc, t) => acc + (t.planned_rr || 0), 0) / plannedRREff.length : 0;
   const avgActualRR = plannedRREff.length > 0 ? plannedRREff.reduce((acc, t) => acc + (t.actual_rr || 0), 0) / plannedRREff.length : 0;

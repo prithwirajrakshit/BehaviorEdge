@@ -1,22 +1,70 @@
+import logging
 import os
-from fastapi import Depends, HTTPException, Path, status
+import time
+import httpx
+from fastapi import Depends, HTTPException, Path, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from jose import jwt
-from jose.exceptions import JWTError
 from database import get_db
-from models import User
+from models import User, Rule
 
 security = HTTPBearer()
+logger = logging.getLogger("behavioredge.auth")
 
-import time
-import httpx
-
-SUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET", "behavioredge-super-secret-key-2026")
+SUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET")
 SUPABASE_URL = os.getenv("SUPABASE_URL", "https://ltipnuvqntfgoixdahgy.supabase.co")
 
 JWKS_CACHE = None
 JWKS_LAST_FETCH = 0
+
+DEFAULT_TRADING_RULES = [
+    ("Only trade during my planned session", "Session Rules"),
+    ("Never move stop loss against my position", "Risk Rules"),
+    ("Wait for market structure shift confirmation before entry", "Entry Rules"),
+    ("Never risk more than 1% per trade", "Risk Rules"),
+    ("Do not trade after 2 consecutive losses in one session", "Mindset Rules"),
+    ("Only take trades with minimum 3 confluences", "Entry Rules"),
+    ("Always have a clear target before entering", "Exit Rules"),
+    ("Do not trade during high-impact news events", "Session Rules"),
+]
+
+
+def get_client_ip(request: Request) -> str:
+    """Extract client IP safely, respecting X-Forwarded-For behind reverse proxies."""
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def seed_default_rules(db: Session, user_id: int) -> None:
+    """Seed the standard onboarding trading rules for a newly created user."""
+    for text, cat in DEFAULT_TRADING_RULES:
+        db.add(Rule(user_id=user_id, rule_text=text, category=cat, is_active=True))
+    db.commit()
+
+
+def sync_supabase_password(supabase_id: str, new_password: str, email: str = "") -> None:
+    """Sync password updates to Supabase Auth when the service role key is configured."""
+    service_role_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+    if not supabase_id or not service_role_key:
+        return
+    try:
+        admin_url = f"{SUPABASE_URL.rstrip('/')}/auth/v1/admin/users/{supabase_id}"
+        headers = {
+            "apikey": service_role_key,
+            "Authorization": f"Bearer {service_role_key}",
+            "Content-Type": "application/json",
+        }
+        r = httpx.put(admin_url, headers=headers, json={"password": new_password}, timeout=5.0)
+        if r.status_code != 200:
+            logger.error(f"Failed to update password in Supabase Auth: {r.status_code} - {r.text}")
+        else:
+            logger.info(f"Successfully updated password in Supabase Auth for user {email or supabase_id}")
+    except Exception as e:
+        logger.error(f"Error calling Supabase Admin API to update password: {e}")
+
 
 def decode_supabase_token(token: str) -> dict:
     global JWKS_CACHE, JWKS_LAST_FETCH
@@ -27,8 +75,10 @@ def decode_supabase_token(token: str) -> dict:
     except Exception as e:
         raise Exception(f"Invalid token format: {str(e)}")
 
-    # If it is a symmetric HS256 token, bypass JWKS and decode with local secret key
+    # If it is a symmetric HS256 token, decode only when SUPABASE_JWT_SECRET is explicitly configured
     if token_alg == "HS256":
+        if not SUPABASE_JWT_SECRET:
+            raise Exception("SUPABASE_JWT_SECRET is not configured for HS256 verification")
         return jwt.decode(token, SUPABASE_JWT_SECRET, algorithms=["HS256"], audience="authenticated")
 
     # 1. Try decoding with JWKs (supports ES256, RS256, etc.)
@@ -123,21 +173,7 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(securit
                     db.refresh(user)
                     
                     # Seed 8 default trading rules for the user (standard platform onboarding)
-                    from models import Rule
-                    default_rules = [
-                        ("Only trade during my planned session", "Session Rules"),
-                        ("Never move stop loss against my position", "Risk Rules"),
-                        ("Wait for market structure shift confirmation before entry", "Entry Rules"),
-                        ("Never risk more than 1% per trade", "Risk Rules"),
-                        ("Do not trade after 2 consecutive losses in one session", "Mindset Rules"),
-                        ("Only take trades with minimum 3 confluences", "Entry Rules"),
-                        ("Always have a clear target before entering", "Exit Rules"),
-                        ("Do not trade during high-impact news events", "Session Rules"),
-                    ]
-                    for text, cat in default_rules:
-                        rule = Rule(user_id=user.id, rule_text=text, category=cat, is_active=True)
-                        db.add(rule)
-                    db.commit()
+                    seed_default_rules(db, user.id)
                 except Exception:
                     db.rollback()
                     # A concurrent request might have successfully provisioned the user

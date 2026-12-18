@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Database, FileSpreadsheet, Trash2, AlertTriangle, Sliders } from "lucide-react";
 
-export default function SettingsView({ trades, onClearAll, showToast, onExportCSV }) {
+export default function SettingsView({ onClearAll, showToast, onExportCSV }) {
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
   const [weightHtf, setWeightHtf] = useState(() => localStorage.getItem("weight_htf") || "30");

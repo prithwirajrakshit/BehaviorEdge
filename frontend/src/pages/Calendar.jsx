@@ -24,7 +24,7 @@ export default function Calendar() {
         const [cal, sum] = await Promise.all([getCalendar(year, month), getMonthlySummary(year, month)])
         setDayData(cal.data)
         setSummary(sum.data)
-      } catch {}
+      } catch (err) { console.error(err) }
       setLoading(false)
     }
     load()

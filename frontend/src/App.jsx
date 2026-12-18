@@ -8,35 +8,38 @@ import Calendar from './pages/Calendar'
 import Profile from './pages/Profile'
 import JournalWorkspace from './pages/JournalWorkspace'
 import Sidebar from './components/Sidebar'
+import { useAuth } from './context/useAuth'
 
 export default function App() {
-  const [loggedIn, setLoggedIn] = useState(false)
+  const { user, logout } = useAuth()
+  const [loggedIn, setLoggedIn] = useState(() => Boolean(localStorage.getItem('token')))
   const [page, setPage] = useState(() => localStorage.getItem('currentPage') || 'dashboard')
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
-  useEffect(() => {
-    const token = localStorage.getItem('token')
-    if (token) setLoggedIn(true)
-  }, [])
 
   useEffect(() => {
     document.documentElement.classList.add('dark');
     localStorage.setItem('theme', 'dark');
   }, []);
 
-  // Automatically close sidebar drawer on mobile navigation
-  useEffect(() => {
-    setIsSidebarOpen(false)
-  }, [page])
-
   // Persist current page to localStorage
   useEffect(() => {
     localStorage.setItem('currentPage', page)
   }, [page])
 
+  const handleSelectPage = (nextPage) => {
+    setPage(nextPage)
+    setIsSidebarOpen(false)
+  }
+
   const handleLogin = () => setLoggedIn(true)
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await logout()
+    } catch (err) {
+      console.error('Logout error:', err)
+    }
     localStorage.removeItem('token')
     localStorage.removeItem('username')
     localStorage.removeItem('currentPage')
@@ -44,7 +47,7 @@ export default function App() {
     setLoggedIn(false)
   }
 
-  if (!loggedIn) return <Login onLogin={handleLogin} />
+  if (!loggedIn && !user) return <Login onLogin={handleLogin} />
 
   const pages = {
     dashboard: <Dashboard />,
@@ -80,7 +83,7 @@ export default function App() {
 
       <Sidebar 
         page={page} 
-        setPage={setPage} 
+        setPage={handleSelectPage} 
         onLogout={handleLogout} 
         isOpen={isSidebarOpen} 
         onClose={() => setIsSidebarOpen(false)} 

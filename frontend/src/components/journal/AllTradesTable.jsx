@@ -5,7 +5,7 @@ import * as XLSX from "xlsx";
 import { OUTCOMES, SESSIONS, DIRECTIONS, MARKETS } from "./utils/constants";
 import { OutcomeBadge, DirectionBadge, SessionBadge } from "./Badge";
 import { Search, Filter, Trash2, Edit, Upload, Eye, FileSpreadsheet, ChevronLeft, ChevronRight, X } from "lucide-react";
-export default function AllTradesTable({ trades, onEdit, onDelete, onRefresh, showToast, onNavigate }) {
+export default function AllTradesTable({ trades, onEdit, onDelete, onRefresh, showToast }) {
   const [marketFilter, setMarketFilter] = useState("");
   const [outcomeFilter, setOutcomeFilter] = useState("");
   const [sessionFilter, setSessionFilter] = useState("");
@@ -713,7 +713,6 @@ export default function AllTradesTable({ trades, onEdit, onDelete, onRefresh, sh
                   </td>
                 </tr> : paginatedTrades.map((t) => {
     const netVal = t.net_pnl_usd;
-    const absFee = Math.abs(t.fee_usd);
     return <tr
       key={t.id}
       onClick={() => onEdit(t)}

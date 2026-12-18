@@ -4,6 +4,7 @@ from database import get_db
 from models import Profile, User
 from schemas import ProfileCreate, ProfileOut, UserOut, UserIdentityUpdate, PasswordChange
 from routers.auth import get_current_user, hash_password, verify_password
+from dependencies import sync_supabase_password
 import base64
 import os
 
@@ -68,18 +69,24 @@ def update_me(data: UserIdentityUpdate, user: User = Depends(get_user), db: Sess
 # ── Change password ───────────────────────────────────────────────────────────
 @router.post("/change-password")
 def change_password(data: PasswordChange, user: User = Depends(get_user), db: Session = Depends(get_db)):
+    if not user.password_hash:
+        raise HTTPException(
+            status_code=400,
+            detail="No local password is set for this account. Use Forgot Password to set one."
+        )
     if not verify_password(data.current_password, user.password_hash):
         raise HTTPException(status_code=400, detail="Current password is incorrect")
     if len(data.new_password) < 6:
         raise HTTPException(status_code=400, detail="New password must be at least 6 characters")
     user.password_hash = hash_password(data.new_password)
     db.commit()
+    sync_supabase_password(user.supabase_id, data.new_password, user.email or "")
     return {"message": "Password changed successfully"}
 
 # ── Upload avatar ─────────────────────────────────────────────────────────────
 @router.post("/avatar", response_model=UserOut)
 async def upload_avatar(file: UploadFile = File(...), user: User = Depends(get_user), db: Session = Depends(get_db)):
-    if not file.content_type.startswith("image/"):
+    if not file.content_type or not file.content_type.startswith("image/"):
         raise HTTPException(status_code=400, detail="File must be an image")
     if file.size and file.size > 5 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="Image must be under 5MB")

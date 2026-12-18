@@ -22,7 +22,8 @@ function getConfluenceScore(selectedConfluences, confluencesList) {
   if (savedWeights) {
     try {
       weights = { ...weights, ...JSON.parse(savedWeights) };
-    } catch (e) {
+    } catch {
+      // Ignore malformed stored confluence weights
     }
   }
   confluencesList.forEach((c) => {
@@ -70,7 +71,8 @@ export default function AddTradeForm({ trades = [], editingTrade, onSave, onCanc
     if (saved) {
       try {
         return JSON.parse(saved);
-      } catch (e) {
+      } catch {
+        // Fallback to default confluences
       }
     }
     return CONFLUENCES;
@@ -80,7 +82,8 @@ export default function AddTradeForm({ trades = [], editingTrade, onSave, onCanc
     if (saved) {
       try {
         return JSON.parse(saved);
-      } catch (e) {
+      } catch {
+        // Fallback to default mistakes
       }
     }
     return MISTAKES;
@@ -90,7 +93,8 @@ export default function AddTradeForm({ trades = [], editingTrade, onSave, onCanc
     if (saved) {
       try {
         return JSON.parse(saved);
-      } catch (e) {
+      } catch {
+        // Fallback to default trade qualities
       }
     }
     return ["A+", "A", "B", "C"];
@@ -127,7 +131,8 @@ export default function AddTradeForm({ trades = [], editingTrade, onSave, onCanc
     if (savedWeights) {
       try {
         weights = { ...weights, ...JSON.parse(savedWeights) };
-      } catch (e) {
+      } catch {
+        // Ignore malformed stored confluence weights
       }
     }
     weights[text] = weightVal;
@@ -188,7 +193,7 @@ export default function AddTradeForm({ trades = [], editingTrade, onSave, onCanc
     }
     showToast(`Deleted trade quality preset: ${item}`, "success");
   };
-  const [initialRisk, setInitialRisk] = useState("100");
+  const [initialRisk] = useState("100");
   const [isStreakBannerDismissed, setIsStreakBannerDismissed] = useState(() => {
     const today = (/* @__PURE__ */ new Date()).toISOString().substring(0, 10);
     return localStorage.getItem("dismissed_loss_streak_date") === today;
@@ -211,7 +216,8 @@ export default function AddTradeForm({ trades = [], editingTrade, onSave, onCanc
           });
           setRuleChecksMap(initialMap);
         }
-      } catch (err) {
+      } catch {
+        // Ignore active rules fetch error
       }
     };
     fetchActiveRules();
@@ -232,17 +238,17 @@ export default function AddTradeForm({ trades = [], editingTrade, onSave, onCanc
       setSession(editingTrade.session);
       setSetupType(editingTrade.setup_type);
       if (editingTrade.confluences) {
-        const missingConfluences = editingTrade.confluences.filter((c) => !confluencesList.includes(c));
-        if (missingConfluences.length > 0) {
-          setConfluencesList((prev) => [...prev, ...missingConfluences]);
-        }
+        setConfluencesList((prev) => {
+          const missingConfluences = editingTrade.confluences.filter((c) => !prev.includes(c));
+          return missingConfluences.length > 0 ? [...prev, ...missingConfluences] : prev;
+        });
       }
       setSelectedConfluences(editingTrade.confluences || []);
       if (editingTrade.mistakes) {
-        const missingMistakes = editingTrade.mistakes.filter((m) => !mistakesList.includes(m));
-        if (missingMistakes.length > 0) {
-          setMistakesList((prev) => [...prev, ...missingMistakes]);
-        }
+        setMistakesList((prev) => {
+          const missingMistakes = editingTrade.mistakes.filter((m) => !prev.includes(m));
+          return missingMistakes.length > 0 ? [...prev, ...missingMistakes] : prev;
+        });
       }
       setSelectedMistakes(editingTrade.mistakes || []);
       setPnl(editingTrade.pnl_usd.toString());

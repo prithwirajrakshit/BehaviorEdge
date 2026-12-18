@@ -182,6 +182,7 @@ def sync_forex_calendar(db: Session, user_id: int):
         response = requests.get(url, headers=headers, timeout=5)
         if response.status_code == 200:
             events_data = response.json()
+            feed_dates = set()
             for item in events_data:
                 date_iso = item.get("date", "")
                 if not date_iso:
@@ -197,6 +198,8 @@ def sync_forex_calendar(db: Session, user_id: int):
                     # Fallback
                     date_str = date_iso.split("T")[0]
                     time_str = "All Day"
+
+                feed_dates.add(date_str)
                 
                 title = item.get("title", "Unknown Event")
                 category = item.get("country", "USD")
@@ -231,6 +234,14 @@ def sync_forex_calendar(db: Session, user_id: int):
                         notes="Auto-Fetched"
                     )
                     db.add(new_event)
+
+            if feed_dates:
+                db.query(JournalMarketEvent).filter(
+                    JournalMarketEvent.user_id == user_id,
+                    JournalMarketEvent.notes == "Auto-Fetched",
+                    ~JournalMarketEvent.date.in_(feed_dates),
+                ).delete(synchronize_session=False)
+
             db.commit()
             update_sync_timestamp(user_id, success=True)
             print("Forex calendar synced successfully.")

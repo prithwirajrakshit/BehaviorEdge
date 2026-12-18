@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Image as ImageIcon, Maximize2, X, ExternalLink, Calendar, Star, Compass, ArrowRight, ArrowLeft } from "lucide-react";
-export default function GalleryView({ trades, onNavigate, onEditTrade }) {
+export default function GalleryView({ trades, onEditTrade }) {
   const [filterSetup, setFilterSetup] = useState("All");
   const [filterOutcome, setFilterOutcome] = useState("All");
   const [filterDirection, setFilterDirection] = useState("All");

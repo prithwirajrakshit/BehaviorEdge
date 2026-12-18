@@ -1,5 +1,5 @@
 import { authFetch } from './utils/authFetch';
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   ResponsiveContainer,
   LineChart,
@@ -79,7 +79,7 @@ export default function DashboardView({ showToast, onNavigate }) {
     const today = (/* @__PURE__ */ new Date()).toISOString().substring(0, 10);
     return localStorage.getItem("dismissed_dashboard_streak_date") === today;
   });
-  const fetchAnalytics = async () => {
+  const fetchAnalytics = useCallback(async () => {
     setLoading(true);
     try {
       const [sumRes, chartRes, tradesRes, dbRes, profileRes] = await Promise.all([
@@ -121,10 +121,10 @@ export default function DashboardView({ showToast, onNavigate }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
   useEffect(() => {
     fetchAnalytics();
-  }, []);
+  }, [fetchAnalytics]);
   if (loading) {
     return <div className="flex flex-col items-center justify-center py-24 space-y-4">
         <svg className="animate-spin h-10 w-10 text-blue-500" fill="none" viewBox="0 0 24 24">

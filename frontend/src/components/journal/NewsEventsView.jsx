@@ -1,5 +1,5 @@
 import { authFetch } from './utils/authFetch';
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Newspaper, ChevronDown, ChevronUp, Calendar, Award, Trash2, Edit, Save, ListFilter } from "lucide-react";
 const CATEGORIES = [
   "Macro (Fed/CPI/NFP)",
@@ -31,7 +31,7 @@ export default function NewsEventsView({ trades, showToast }) {
   const [calDate, setCalDate] = useState(/* @__PURE__ */ new Date());
   const [selectedDayEvents, setSelectedDayEvents] = useState(null);
   const [selectedDayStr, setSelectedDayStr] = useState(null);
-  const fetchEvents = async () => {
+  const fetchEvents = useCallback(async () => {
     try {
       setLoading(true);
       const res = await authFetch("/api/market_events");
@@ -43,10 +43,10 @@ export default function NewsEventsView({ trades, showToast }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
   useEffect(() => {
     fetchEvents();
-  }, []);
+  }, [fetchEvents]);
   const resetForm = () => {
     setEditingId(null);
     setDate((/* @__PURE__ */ new Date()).toISOString().substring(0, 10));
@@ -150,7 +150,6 @@ export default function NewsEventsView({ trades, showToast }) {
   };
   const eventWinRate = calcWinRate(eventDayTrades);
   const nonEventWinRate = calcWinRate(nonEventDayTrades);
-  const isTradedOnHighEvents = eventDayTrades.length > 0;
   const rec = eventWinRate < nonEventWinRate && eventWinRate < 50 ? "\u26A0\uFE0F Avoid Trading (Highly suggested to avoid entering new positions during major High-Impact volatility releases)" : "\u{1F7E2} Trade Carefully (Stay alert for unexpected spreads and instant slippage on high-impact dates)";
   return <div className="space-y-8 pb-10">
       

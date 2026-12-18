@@ -8,12 +8,13 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 
 # Add current directory to path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from database import engine, Base
+from dependencies import get_client_ip
 from logging_config import setup_logging, log_system_error, logger
 from routers import auth, trades, profile, coach, dashboard, rules, journal_trades, journal_elements, webhooks
 
@@ -23,32 +24,45 @@ setup_logging()
 # Synchronize Database schema
 Base.metadata.create_all(bind=engine)
 
-# Programmatic startup migrations to keep production schema synchronized
-migrations = [
-    "ALTER TABLE users ADD COLUMN IF NOT EXISTS full_name VARCHAR;",
-    "ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT;",
-    "ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url VARCHAR;",
-    "ALTER TABLE users ADD COLUMN IF NOT EXISTS location VARCHAR;",
-    "ALTER TABLE users ADD COLUMN IF NOT EXISTS website VARCHAR;",
-    "ALTER TABLE users ADD COLUMN IF NOT EXISTS twitter VARCHAR;",
-    "ALTER TABLE users ADD COLUMN IF NOT EXISTS experience_level VARCHAR DEFAULT 'Intermediate';",
-    "ALTER TABLE users ADD COLUMN IF NOT EXISTS otp_code VARCHAR(6);",
-    "ALTER TABLE users ADD COLUMN IF NOT EXISTS otp_expires_at TIMESTAMP;",
-    "ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_tier VARCHAR DEFAULT 'free';",
-    "ALTER TABLE users ADD COLUMN IF NOT EXISTS supabase_id VARCHAR UNIQUE;",
-    "ALTER TABLE rules ADD COLUMN IF NOT EXISTS category VARCHAR DEFAULT 'General';",
-    "ALTER TABLE rules ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE;",
-    "ALTER TABLE rules ADD COLUMN IF NOT EXISTS times_checked INTEGER DEFAULT 0;",
-    "ALTER TABLE rules ADD COLUMN IF NOT EXISTS times_broken INTEGER DEFAULT 0;",
-    "ALTER TABLE rules ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;",
-    "ALTER TABLE journal_trades ADD COLUMN IF NOT EXISTS emotion_before VARCHAR DEFAULT 'Neutral';",
-    "ALTER TABLE journal_trades ADD COLUMN IF NOT EXISTS emotion_after VARCHAR DEFAULT 'Neutral';"
+# Programmatic startup migrations to keep production schema synchronized across PostgreSQL and SQLite
+_column_migrations = [
+    ("users", "full_name", "VARCHAR"),
+    ("users", "bio", "TEXT"),
+    ("users", "avatar_url", "VARCHAR"),
+    ("users", "location", "VARCHAR"),
+    ("users", "website", "VARCHAR"),
+    ("users", "twitter", "VARCHAR"),
+    ("users", "experience_level", "VARCHAR DEFAULT 'Intermediate'"),
+    ("users", "otp_code", "VARCHAR(6)"),
+    ("users", "otp_expires_at", "TIMESTAMP"),
+    ("users", "subscription_tier", "VARCHAR DEFAULT 'free'"),
+    ("users", "supabase_id", "VARCHAR"),
+    ("rules", "category", "VARCHAR DEFAULT 'General'"),
+    ("rules", "is_active", "BOOLEAN DEFAULT TRUE"),
+    ("rules", "times_checked", "INTEGER DEFAULT 0"),
+    ("rules", "times_broken", "INTEGER DEFAULT 0"),
+    ("rules", "created_at", "TIMESTAMP DEFAULT CURRENT_TIMESTAMP"),
+    ("journal_trades", "emotion_before", "VARCHAR DEFAULT 'Neutral'"),
+    ("journal_trades", "emotion_after", "VARCHAR DEFAULT 'Neutral'"),
 ]
+inspector = inspect(engine)
+existing_columns_by_table = {}
 with engine.connect() as conn:
-    for sql in migrations:
+    for table_name, col_name, col_def in _column_migrations:
+        if table_name not in existing_columns_by_table:
+            try:
+                existing_columns_by_table[table_name] = {
+                    col["name"] for col in inspector.get_columns(table_name)
+                }
+            except Exception:
+                existing_columns_by_table[table_name] = set()
+        if col_name in existing_columns_by_table[table_name]:
+            continue
+        sql = f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_def};"
         try:
             conn.execute(text(sql))
             conn.commit()
+            existing_columns_by_table[table_name].add(col_name)
         except Exception as e:
             logger.warning(f"Startup migration warning: {sql} -> {e}")
 
@@ -89,7 +103,7 @@ from redis_client import redis_client, in_memory_limits, in_memory_lockouts
 # Global security middleware for rate limiting and lockouts
 @app.middleware("http")
 async def security_middleware(request: Request, call_next):
-    client_ip = request.client.host
+    client_ip = get_client_ip(request)
     path = request.url.path
     current_time = time.time()
     
@@ -149,7 +163,7 @@ async def security_middleware(request: Request, call_next):
 # Custom Global Exception Handlers (no stack traces leaked to client)
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
-    log_system_error(str(exc), request.url.path, request.client.host)
+    log_system_error(str(exc), request.url.path, get_client_ip(request))
     return JSONResponse(
         status_code=422,
         content={"detail": "Validation error. Please verify your inputs."}
@@ -157,7 +171,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 @app.exception_handler(SQLAlchemyError)
 async def sqlalchemy_exception_handler(request: Request, exc: SQLAlchemyError):
-    log_system_error(str(exc), request.url.path, request.client.host, exc_info=exc)
+    log_system_error(str(exc), request.url.path, get_client_ip(request), exc_info=exc)
     return JSONResponse(
         status_code=500,
         content={"detail": "A database error occurred. The incident has been logged."}
@@ -165,7 +179,7 @@ async def sqlalchemy_exception_handler(request: Request, exc: SQLAlchemyError):
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    log_system_error(str(exc), request.url.path, request.client.host, exc_info=exc)
+    log_system_error(str(exc), request.url.path, get_client_ip(request), exc_info=exc)
     return JSONResponse(
         status_code=500,
         content={"detail": "An internal server error occurred. Please contact support."}

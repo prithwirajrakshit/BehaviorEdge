@@ -1,27 +1,37 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.orm import Session
 from database import get_db
-from models import User, Rule
+from models import User
 from schemas import UserCreate, UserLogin, Token, ForgotPassword, VerifyOtp, ResetPassword, GoogleLoginRequest, UsernameLookupResponse
 from passlib.context import CryptContext
 from jose import jwt
 from dotenv import load_dotenv
 import os
 import datetime
-import random
+import secrets
 import hmac
 import time
 from google.oauth2 import id_token
 from google.auth.transport import requests
 from redis_client import redis_client, in_memory_lockouts
 from logging_config import log_auth_event
+from dependencies import (
+    decode_supabase_token,
+    get_client_ip,
+    seed_default_rules,
+    sync_supabase_password,
+)
 
 load_dotenv()
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-SECRET_KEY = os.getenv("SECRET_KEY", "fallback-secret")
+SECRET_KEY = os.getenv("SECRET_KEY")
+if not SECRET_KEY:
+    if os.getenv("ENV", "production") == "production":
+        raise RuntimeError("SECRET_KEY environment variable must be set in production")
+    SECRET_KEY = secrets.token_urlsafe(32)
 ALGORITHM = "HS256"
 
 def hash_password(password: str):
@@ -34,8 +44,6 @@ def create_token(data: dict):
     to_encode = data.copy()
     to_encode["exp"] = datetime.datetime.utcnow() + datetime.timedelta(days=7)
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-
-from dependencies import decode_supabase_token
 
 def get_current_user(token: str, db: Session):
     try:
@@ -85,21 +93,7 @@ def get_current_user(token: str, db: Session):
                     db.commit()
                     db.refresh(user)
                     
-                    # Seed 8 default trading rules for the user (matches onboarding)
-                    default_rules = [
-                        ("Only trade during my planned session", "Session Rules"),
-                        ("Never move stop loss against my position", "Risk Rules"),
-                        ("Wait for market structure shift confirmation before entry", "Entry Rules"),
-                        ("Never risk more than 1% per trade", "Risk Rules"),
-                        ("Do not trade after 2 consecutive losses in one session", "Mindset Rules"),
-                        ("Only take trades with minimum 3 confluences", "Entry Rules"),
-                        ("Always have a clear target before entering", "Exit Rules"),
-                        ("Do not trade during high-impact news events", "Session Rules"),
-                    ]
-                    for text, cat in default_rules:
-                        rule = Rule(user_id=user.id, rule_text=text, category=cat, is_active=True)
-                        db.add(rule)
-                    db.commit()
+                    seed_default_rules(db, user.id)
                 except Exception:
                     db.rollback()
                     # A concurrent request might have successfully provisioned the user
@@ -115,8 +109,8 @@ def get_current_user(token: str, db: Session):
 
 
 def generate_otp() -> str:
-    """Generate a random 6-digit OTP."""
-    return str(random.randint(100000, 999999))
+    """Generate a cryptographically random 6-digit OTP."""
+    return str(secrets.randbelow(900000) + 100000)
 
 def verify_otp_safe(stored: str, provided: str) -> bool:
     """Constant-time OTP comparison to prevent timing attacks."""
@@ -140,27 +134,14 @@ def signup(data: UserCreate, db: Session = Depends(get_db)):
     db.refresh(user)
 
     # Seed 8 default trading rules for the new user
-    default_rules = [
-        ("Only trade during my planned session", "Session Rules"),
-        ("Never move stop loss against my position", "Risk Rules"),
-        ("Wait for market structure shift confirmation before entry", "Entry Rules"),
-        ("Never risk more than 1% per trade", "Risk Rules"),
-        ("Do not trade after 2 consecutive losses in one session", "Mindset Rules"),
-        ("Only take trades with minimum 3 confluences", "Entry Rules"),
-        ("Always have a clear target before entering", "Exit Rules"),
-        ("Do not trade during high-impact news events", "Session Rules"),
-    ]
-    for text, cat in default_rules:
-        rule = Rule(user_id=user.id, rule_text=text, category=cat, is_active=True)
-        db.add(rule)
-    db.commit()
+    seed_default_rules(db, user.id)
 
     token = create_token({"sub": user.username})
     return {"access_token": token, "token_type": "bearer"}
 
 @router.post("/login", response_model=Token)
 def login(data: UserLogin, request: Request, db: Session = Depends(get_db)):
-    client_ip = request.client.host
+    client_ip = get_client_ip(request)
     lock_key = f"lockout:ip:{client_ip}"
     attempts_key = f"attempts:ip:{client_ip}"
     
@@ -270,7 +251,7 @@ def google_login(data: GoogleLoginRequest, db: Session = Depends(get_db)):
                 counter += 1
                 
             # Create secure random temporary password hash
-            temp_password = f"google_temp_{random.randint(100000000, 999999999)}"
+            temp_password = secrets.token_urlsafe(32)
             password_hash = hash_password(temp_password)
             
             user = User(
@@ -283,20 +264,7 @@ def google_login(data: GoogleLoginRequest, db: Session = Depends(get_db)):
             db.refresh(user)
             
             # Seed 8 default trading rules for the new user (matches signup)
-            default_rules = [
-                ("Only trade during my planned session", "Session Rules"),
-                ("Never move stop loss against my position", "Risk Rules"),
-                ("Wait for market structure shift confirmation before entry", "Entry Rules"),
-                ("Never risk more than 1% per trade", "Risk Rules"),
-                ("Do not trade after 2 consecutive losses in one session", "Mindset Rules"),
-                ("Only take trades with minimum 3 confluences", "Entry Rules"),
-                ("Always have a clear target before entering", "Exit Rules"),
-                ("Do not trade during high-impact news events", "Session Rules"),
-            ]
-            for text, cat in default_rules:
-                rule = Rule(user_id=user.id, rule_text=text, category=cat, is_active=True)
-                db.add(rule)
-            db.commit()
+            seed_default_rules(db, user.id)
             
         # Generate token
         token = create_token({"sub": user.username})
@@ -387,26 +355,7 @@ def reset_password(data: ResetPassword, db: Session = Depends(get_db)):
     db.commit()
 
     # Update password in Supabase Auth if service role key is configured
-    SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
-    SUPABASE_URL = os.getenv("SUPABASE_URL", "https://ltipnuvqntfgoixdahgy.supabase.co")
-    if user.supabase_id and SUPABASE_SERVICE_ROLE_KEY:
-        import httpx
-        import logging
-        logger = logging.getLogger("auth")
-        try:
-            admin_url = f"{SUPABASE_URL.rstrip('/')}/auth/v1/admin/users/{user.supabase_id}"
-            headers = {
-                "apikey": SUPABASE_SERVICE_ROLE_KEY,
-                "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
-                "Content-Type": "application/json"
-            }
-            r = httpx.put(admin_url, headers=headers, json={"password": data.new_password}, timeout=5.0)
-            if r.status_code != 200:
-                logger.error(f"Failed to update password in Supabase Auth: {r.status_code} - {r.text}")
-            else:
-                logger.info(f"Successfully updated password in Supabase Auth for user {user.email}")
-        except Exception as e:
-            logger.error(f"Error calling Supabase Admin API to reset password: {e}")
+    sync_supabase_password(user.supabase_id, data.new_password, user.email or "")
 
     return {"message": "Password reset successful"}
 

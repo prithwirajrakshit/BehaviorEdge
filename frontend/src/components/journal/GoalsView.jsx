@@ -14,7 +14,8 @@ export default function GoalsView({ trades, showToast }) {
         const data = await res.json();
         setGoals(data);
       }
-    } catch (e) {
+    } catch {
+      // Ignore initial weekly goals fetch failure
     }
   };
   useEffect(() => {
@@ -71,7 +72,7 @@ export default function GoalsView({ trades, showToast }) {
         showToast(`Goal status updated to ${newStatus}!`, "success");
         fetchGoals();
       }
-    } catch (e) {
+    } catch {
       showToast("Could not modify goal status.", "error");
     }
   };

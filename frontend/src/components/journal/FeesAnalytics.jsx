@@ -1,5 +1,5 @@
 import { authFetch } from './utils/authFetch';
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { OutcomeBadge, DirectionBadge } from "./Badge";
 import {
   ResponsiveContainer,
@@ -18,7 +18,7 @@ export default function FeesAnalytics({ showToast, trades }) {
   const [feesData, setFeesData] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 20;
-  const fetchFeesData = async () => {
+  const fetchFeesData = useCallback(async () => {
     setLoading(true);
     try {
       const response = await authFetch("/api/analytics/fees");
@@ -30,10 +30,10 @@ export default function FeesAnalytics({ showToast, trades }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
   useEffect(() => {
     fetchFeesData();
-  }, [trades]);
+  }, [fetchFeesData, trades]);
   if (loading) {
     return <div className="flex flex-col items-center justify-center py-24 space-y-4">
         <RefreshCw className="animate-spin h-10 w-10 text-red-500" />

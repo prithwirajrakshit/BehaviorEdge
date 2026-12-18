@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion'
+import { motion as Motion } from 'framer-motion'
 
 function cn(...args) {
   return args.filter(Boolean).join(' ')
@@ -13,7 +13,7 @@ export function ElegantShape({
   gradient = 'from-white/[0.08]',
 }) {
   return (
-    <motion.div
+    <Motion.div
       initial={{
         opacity: 0,
         y: -150,
@@ -32,7 +32,7 @@ export function ElegantShape({
       }}
       className={cn('absolute', className)}
     >
-      <motion.div
+      <Motion.div
         animate={{
           y: [0, 15, 0],
         }}
@@ -58,7 +58,7 @@ export function ElegantShape({
             "after:bg-[radial-gradient(circle_at_50%_50%,rgba(167,139,250,0.15),transparent_70%)]"
           )}
         />
-      </motion.div>
-    </motion.div>
+      </Motion.div>
+    </Motion.div>
   )
 }

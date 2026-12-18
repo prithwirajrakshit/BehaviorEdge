@@ -1,5 +1,5 @@
 import { authFetch } from './utils/authFetch';
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Calendar, TrendingUp, HelpCircle, Bookmark } from "lucide-react";
 export default function WeeklyReview({ trades, showToast }) {
   const [pivotWeekDate, setPivotWeekDate] = useState(() => {
@@ -19,7 +19,7 @@ export default function WeeklyReview({ trades, showToast }) {
     sun.setUTCDate(pivotWeekDate.getUTCDate() + 6);
     return sun.toISOString().substring(0, 10);
   };
-  const fetchWeekGoal = async () => {
+  const fetchWeekGoal = useCallback(async () => {
     try {
       const res = await authFetch("/api/weekly_goals");
       if (res.ok) {
@@ -27,14 +27,15 @@ export default function WeeklyReview({ trades, showToast }) {
         const found = list.find((g) => g.week_start === weekStartStr);
         setWeeklyGoal(found || null);
       }
-    } catch (err) {
+    } catch {
+      // Ignore weekly goals fetch error
     }
-  };
+  }, [weekStartStr]);
   useEffect(() => {
     fetchWeekGoal();
     setLessons(localStorage.getItem(`lessons_${weekStartStr}`) || "");
     setAdjustments(localStorage.getItem(`adjustments_${weekStartStr}`) || "");
-  }, [weekStartStr]);
+  }, [fetchWeekGoal, weekStartStr]);
   const handlePrevWeek = () => {
     const prev = new Date(pivotWeekDate.getTime());
     prev.setUTCDate(pivotWeekDate.getUTCDate() - 7);
@@ -59,7 +60,7 @@ export default function WeeklyReview({ trades, showToast }) {
       localStorage.setItem(`lessons_${weekStartStr}`, lessons);
       localStorage.setItem(`adjustments_${weekStartStr}`, adjustments);
       showToast(`Weekly review logs saved successfully for week ${weekStartStr}!`, "success");
-    } catch (e) {
+    } catch {
       showToast("Error saving review logs.", "error");
     } finally {
       setSaving(false);

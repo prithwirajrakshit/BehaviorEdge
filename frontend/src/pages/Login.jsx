@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { forgotPassword, verifyOtp, resetPassword, lookupEmailByUsername } from '../api/client'
 import { ElegantShape } from '../components/ElegantShape'
-import { useAuth } from '../context/AuthContext'
+import { useAuth } from '../context/useAuth'
 import logo from '../assets/behavioredge-logo.png'
 
 export default function Login({ onLogin }) {
@@ -43,11 +43,30 @@ export default function Login({ onLogin }) {
     return () => clearInterval(cooldownRef.current)
   }, [otpCooldown])
 
+  // ── Helpers ───────────────────────────────────
+  const handle = (e) => setForm({ ...form, [e.target.name]: e.target.value })
+
+  const resetForgotState = () => {
+    setForgotEmail('')
+    setOtp('')
+    setResetToken('')
+    setNewPassword('')
+    setConfirmPassword('')
+    setError('')
+    setOtpCooldown(0)
+  }
+
   // ── Success auto-redirect ─────────────────────
   useEffect(() => {
     if (view !== 'success') return
     const timer = setTimeout(() => {
-      resetForgotState()
+      setForgotEmail('')
+      setOtp('')
+      setResetToken('')
+      setNewPassword('')
+      setConfirmPassword('')
+      setError('')
+      setOtpCooldown(0)
       setView('login')
     }, 2500)
     return () => clearTimeout(timer)
@@ -62,19 +81,6 @@ export default function Login({ onLogin }) {
       setError(err.message || 'Google Authentication failed')
     }
     setLoading(false)
-  }
-
-  // ── Helpers ───────────────────────────────────
-  const handle = (e) => setForm({ ...form, [e.target.name]: e.target.value })
-
-  const resetForgotState = () => {
-    setForgotEmail('')
-    setOtp('')
-    setResetToken('')
-    setNewPassword('')
-    setConfirmPassword('')
-    setError('')
-    setOtpCooldown(0)
   }
 
   const switchView = (v) => {
@@ -110,7 +116,7 @@ export default function Login({ onLogin }) {
             } else {
               email = `${form.username.trim()}@gmail.com`
             }
-          } catch (err) {
+          } catch {
             email = `${form.username.trim()}@gmail.com`
           }
         }

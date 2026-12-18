@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 const currenciesList = ["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "NZD", "CHF"];
 const impactsList = ["High", "Medium", "Low"];
-export default function FFCalendarView({ trades, showToast }) {
+export default function FFCalendarView({ showToast }) {
   const [dbEvents, setDbEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showManualForm, setShowManualForm] = useState(false);
@@ -28,7 +28,7 @@ export default function FFCalendarView({ trades, showToast }) {
   const [selectedCurrencies, setSelectedCurrencies] = useState(["USD", "EUR"]);
   const [selectedImpacts, setSelectedImpacts] = useState(["High"]);
   const [searchQuery, setSearchQuery] = useState("");
-  const [ticker, setTicker] = useState(0);
+  const [, setTicker] = useState(0);
   const [isConfirmClearOpen, setIsConfirmClearOpen] = useState(false);
   const [eventToDelete, setEventToDelete] = useState(null);
   const [dragOver, setDragOver] = useState(false);
@@ -215,10 +215,22 @@ export default function FFCalendarView({ trades, showToast }) {
     }, 1e4);
     return () => clearInterval(interval);
   }, []);
+  const getCurrentWeekRange = () => {
+    const now = new Date();
+    const start = new Date(now);
+    start.setDate(now.getDate() - now.getDay()); // Sunday
+    const end = new Date(start);
+    end.setDate(start.getDate() + 6); // Saturday
+    const fmt = (d) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    return { dateFrom: fmt(start), dateTo: fmt(end) };
+  };
+
   const fetchDbEvents = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await authFetch("/api/market_events");
+      const { dateFrom, dateTo } = getCurrentWeekRange();
+      const res = await authFetch(`/api/market_events?date_from=${dateFrom}&date_to=${dateTo}`);
       if (res.ok) {
         const data = await res.json();
         const normalised = data.map((d) => ({
@@ -292,6 +304,7 @@ export default function FFCalendarView({ trades, showToast }) {
         formatTime = `${hrs}:${mins}${ampm}`;
       }
     } catch {
+      // Keep default HH:MM time format if parsing fails
     }
     try {
       const res = await authFetch("/api/market_events", {

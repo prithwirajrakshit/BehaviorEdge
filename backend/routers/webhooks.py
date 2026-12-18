@@ -4,16 +4,17 @@ import hashlib
 import json
 from fastapi import APIRouter, Request, Depends, HTTPException, BackgroundTasks, Header, status
 from sqlalchemy.orm import Session
-from database import get_db
+from database import get_db, SessionLocal
 from models import User, ProcessedEvent
 from logging_config import logger
 
 router = APIRouter(prefix="/webhooks", tags=["Webhooks"])
 
-STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "whsec_test_secret_key_2026")
+STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET")
 
 # Async handler for updating subscription tier in DB
-def process_subscription_update(db: Session, event_data: dict):
+def process_subscription_update(event_data: dict):
+    db = SessionLocal()
     try:
         data_object = event_data.get("data", {}).get("object", {})
         customer_email = data_object.get("customer_details", {}).get("email") or data_object.get("email")
@@ -34,7 +35,8 @@ def process_subscription_update(db: Session, event_data: dict):
             tier = "free"
         elif event_type in ["customer.subscription.created", "customer.subscription.updated"]:
             # Example logic matching price ID to tier
-            price_id = data_object.get("items", {}).get("data", [{}])[0].get("price", {}).get("id")
+            items_data = data_object.get("items", {}).get("data", [])
+            price_id = items_data[0].get("price", {}).get("id") if items_data else None
             tier = "premium" if price_id == "price_premium_id" else "pro"
         else:
             tier = "free"
@@ -48,7 +50,10 @@ def process_subscription_update(db: Session, event_data: dict):
             logger.warning(f"User with email {customer_email} not found in database for subscription sync")
             
     except Exception as e:
+        db.rollback()
         logger.error(f"Failed to process subscription update asynchronously: {e}")
+    finally:
+        db.close()
 
 # Verifies webhook signature locally (Stripe-compatible HMAC verification)
 def verify_stripe_signature(payload: bytes, sig_header: str, secret: str) -> bool:
@@ -124,7 +129,7 @@ async def stripe_webhook(
     db.add(new_event)
     db.commit()
     
-    # Offload processing asynchronously to BackgroundTasks to respond quickly
-    background_tasks.add_task(process_subscription_update, db, event_data)
+    # Offload processing asynchronously to BackgroundTasks with its own DB session
+    background_tasks.add_task(process_subscription_update, event_data)
     
     return {"status": "success", "event_id": event_id}

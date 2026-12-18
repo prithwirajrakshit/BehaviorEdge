@@ -123,7 +123,8 @@ export default function Sidebar({ page, setPage, onLogout, isOpen, onClose, isCo
 
       {/* Nav — pill style */}
       <nav style={{ flex: 1, padding: '14px 12px' }}>
-        {navItems.map(({ id, label, icon: Icon }) => {
+        {navItems.map(({ id, label, icon }) => {
+          const Icon = icon
           const active = page === id
           return (
             <button key={id} onClick={() => { setPage(id); if (onClose) onClose(); }} style={{

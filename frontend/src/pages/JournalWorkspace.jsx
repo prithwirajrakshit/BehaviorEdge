@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import {
   LayoutDashboard,
   Table,
@@ -47,12 +47,12 @@ export default function JournalWorkspace() {
     return cached ? parseFloat(cached) : 10000
   })
 
-  const showToast = (message, type = 'success') => {
+  const showToast = useCallback((message, type = 'success') => {
     setToastMessage(message)
     setToastType(type)
-  }
+  }, [])
 
-  const fetchProfile = async () => {
+  const fetchProfile = useCallback(async () => {
     try {
       const res = await authFetch('/profile/')
       if (res.ok) {
@@ -62,12 +62,12 @@ export default function JournalWorkspace() {
           localStorage.setItem('profile_capital', data.capital.toString())
         }
       }
-    } catch (err) {
+    } catch {
       // Keep fallback capital
     }
-  }
+  }, [])
 
-  const fetchTrades = async () => {
+  const fetchTrades = useCallback(async () => {
     try {
       const res = await authFetch('/api/trades')
       if (!res.ok) throw new Error('Could not pull trade history catalog.')
@@ -78,12 +78,12 @@ export default function JournalWorkspace() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [showToast])
 
   useEffect(() => {
     fetchTrades()
     fetchProfile()
-  }, [])
+  }, [fetchTrades, fetchProfile])
 
   // Document-level pointer tracking to dynamically inject GlowCard spotlight borders
   // into all flat container cards inside the Journal Workspace.
