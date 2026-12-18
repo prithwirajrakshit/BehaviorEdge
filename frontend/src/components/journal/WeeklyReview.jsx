@@ -130,15 +130,15 @@ export default function WeeklyReview({ trades, showToast }) {
 
           <div className="grid grid-cols-2 gap-4">
             <div className="bg-slate-50/20 dark:bg-[#151225]/45 p-3 rounded-xl border border-slate-200/40 dark:border-violet-500/15 text-center">
-              <span className="text-[10px] text-slate-400 dark:text-gray-500 block uppercase">Net Return PnL</span>
-              <span className={`text-lg font-black block font-mono mt-1 ${weeklyNetPnl >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
+              <span className="label block">Net Return PnL</span>
+              <span className="metric-num text-xl block mt-1.5" style={{ color: weeklyNetPnl >= 0 ? "var(--green)" : "var(--red)" }}>
                 {weeklyNetPnl >= 0 ? `+$${weeklyNetPnl.toFixed(2)}` : `-$${Math.abs(weeklyNetPnl).toFixed(2)}`}
               </span>
             </div>
 
             <div className="bg-slate-50/20 dark:bg-[#151225]/45 p-3 rounded-xl border border-slate-200/40 dark:border-violet-500/15 text-center">
-              <span className="text-[10px] text-slate-400 dark:text-gray-500 block uppercase">Win Rate</span>
-              <span className="text-lg font-black block font-mono mt-1 text-green-600 dark:text-green-400">
+              <span className="label block">Win Rate</span>
+              <span className="metric-num text-xl block mt-1.5" style={{ color: "var(--green)" }}>
                 {weeklyWinRate.toFixed(1)}%
               </span>
             </div>

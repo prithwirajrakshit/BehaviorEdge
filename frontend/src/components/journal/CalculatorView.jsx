@@ -179,23 +179,23 @@ export default function CalculatorView() {
                 <h3 className="text-sm font-bold uppercase tracking-wider font-mono mb-4 text-[#0f172a] dark:text-white">Position Size Results</h3>
                 {cashRisked === null ? <div className="text-center py-24 text-xs text-slate-400 dark:text-gray-500 font-mono uppercase">Enter account parameters to calculate position size</div> : <div className="space-y-4">
                     <div className="bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#222] p-4 rounded-xl flex justify-between items-center">
-                      <span className="text-xs text-slate-500 dark:text-gray-400">Total Capital Risked</span>
-                      <span className="text-sm font-bold text-red-600 dark:text-red-500 font-mono">${cashRisked.toFixed(2)}</span>
+                      <span className="label">Total Capital Risked</span>
+                      <span className="metric-num text-base" style={{ color: "var(--red)" }}>${cashRisked.toFixed(2)}</span>
                     </div>
 
                     <div className="bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#222] p-4 rounded-xl flex justify-between items-center">
-                      <span className="text-xs text-slate-500 dark:text-gray-400">Calculated Position Units</span>
-                      <span className="text-sm font-bold text-[#0f172a] dark:text-white font-mono">{positionSize} Units</span>
+                      <span className="label">Calculated Position Units</span>
+                      <span className="metric-num text-base" style={{ color: "var(--text-primary)" }}>{positionSize} Units</span>
                     </div>
 
                     <div className="bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#222] p-4 rounded-xl flex justify-between items-center">
-                      <span className="text-xs text-slate-500 dark:text-gray-400">Notional/Asset Value</span>
-                      <span className="text-sm font-bold text-[#0f172a] dark:text-white font-mono">${notionalSize?.toFixed(2)}</span>
+                      <span className="label">Notional/Asset Value</span>
+                      <span className="metric-num text-base" style={{ color: "var(--text-primary)" }}>${notionalSize?.toFixed(2)}</span>
                     </div>
 
                     <div className="bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#242424] p-4 rounded-xl flex justify-between items-center">
-                      <span className="text-xs text-slate-600 dark:text-gray-400 font-semibold">Minimum Leverage Needed</span>
-                      <span className="text-sm font-black text-blue-600 dark:text-blue-400 font-mono">{leverageRequired}x Leverage</span>
+                      <span className="label">Minimum Leverage Needed</span>
+                      <span className="metric-num text-base" style={{ color: "var(--accent-light)" }}>{leverageRequired}x Leverage</span>
                     </div>
                   </div>}
               </div>
@@ -258,18 +258,18 @@ export default function CalculatorView() {
                 <h3 className="text-sm font-bold uppercase tracking-wider font-mono mb-4 text-[#0f172a] dark:text-white">Risk / Reward Breakdown</h3>
                 {rrRatio === null ? <div className="text-center py-24 text-xs text-slate-400 dark:text-gray-500 font-mono uppercase">Enter entry, stop loss, and take profit to calculate R:R</div> : <div className="space-y-4">
                     <div className="bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#222] p-4 rounded-xl flex justify-between items-center">
-                      <span className="text-xs text-slate-500 dark:text-gray-400">Loss Distance Limit (Risk)</span>
-                      <span className="text-sm font-bold text-red-600 dark:text-red-400 font-mono">{stopDistance} points / units</span>
+                      <span className="label">Loss Distance Limit (Risk)</span>
+                      <span className="metric-num text-base" style={{ color: "var(--red)" }}>{stopDistance} points / units</span>
                     </div>
 
                     <div className="bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-[#222] p-4 rounded-xl flex justify-between items-center">
-                      <span className="text-xs text-slate-500 dark:text-gray-400">Profit Target Distance (Reward)</span>
-                      <span className="text-sm font-bold text-green-600 dark:text-green-400 font-mono">{targetDistance} points / units</span>
+                      <span className="label">Profit Target Distance (Reward)</span>
+                      <span className="metric-num text-base" style={{ color: "var(--green)" }}>{targetDistance} points / units</span>
                     </div>
 
-                    <div className="bg-slate-100/50 dark:bg-[#121212] border border-slate-200 dark:border-[#242424] p-5 rounded-xl flex justify-between items-center border-l-4 border-l-blue-500 shadow-md">
-                      <span className="text-xs text-slate-600 dark:text-gray-300 font-bold uppercase">Calculated Risk/Reward Ratio</span>
-                      <span className="text-lg font-black text-blue-600 dark:text-blue-400 font-mono">1 : {rrRatio} R</span>
+                    <div className="bg-slate-100/50 dark:bg-[#121212] border border-slate-200 dark:border-[#242424] p-5 rounded-xl flex justify-between items-center border-l-4 border-l-violet-500 shadow-md">
+                      <span className="label">Calculated Risk/Reward Ratio</span>
+                      <span className="metric-num text-xl" style={{ color: "var(--accent-light)" }}>1 : {rrRatio} R</span>
                     </div>
                   </div>}
               </div>

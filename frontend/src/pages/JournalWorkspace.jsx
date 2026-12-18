@@ -25,8 +25,9 @@ import FFCalendarView from '../components/journal/FFCalendarView'
 import RulesView from '../components/journal/RulesView'
 import { ToastNotification } from '../components/journal/Toast'
 import { authFetch } from '../components/journal/utils/authFetch'
-import NeonButton from '../components/ui/NeonButton'
+import { NeonButton } from '../components/ui/NeonButton'
 import { TradesTableSkeleton } from '../components/ui/Skeleton'
+import { useWorkspaceGlow } from '../hooks/useWorkspaceGlow'
 
 export default function JournalWorkspace({ initialPage }) {
   const [currentPage, setCurrentPage] = useState(initialPage || 'trades')
@@ -78,57 +79,7 @@ export default function JournalWorkspace({ initialPage }) {
     fetchProfile()
   }, [fetchTrades, fetchProfile])
 
-  // Document-level pointer tracking to dynamically inject GlowCard spotlight borders
-  // into all flat container cards inside the Journal Workspace.
-  useEffect(() => {
-    const syncPointer = (e) => {
-      const workspace = document.querySelector('.journal-workspace')
-      if (!workspace) return
-      
-      // Select only major structural card elements in the Journal Workspace (those with rounded-2xl)
-      const cards = workspace.querySelectorAll(
-        '.rounded-2xl.bg-white, .rounded-2xl.dark\\:bg-\\[\\#1a1a1a\\], .rounded-2xl.dark\\:bg-zinc-900\\/50, .rounded-2xl.dark\\:bg-zinc-950, .rounded-2xl.dark\\:bg-\\[\\#0e0b18\\]\\/80, .rounded-2xl.dark\\:bg-\\[\\#0e0b18\\]\\/40'
-      )
-      
-      cards.forEach((card) => {
-        // Automatically inject data-glow and the glow-card class if not present
-        if (!card.hasAttribute('data-glow')) {
-          card.setAttribute('data-glow', 'true')
-          card.classList.add('glow-card')
-          card.classList.add('glow-card--full')
-          
-          // Set default custom properties matching GlowCard.jsx purple glow
-          card.style.setProperty('--hue-base', '320')
-          card.style.setProperty('--spread', '30')
-          card.style.setProperty('--saturation', '70')
-          card.style.setProperty('--lightness', '65')
-          card.style.setProperty('--radius', '16')
-          card.style.setProperty('--border', '1.5')
-          card.style.setProperty('--border-size', '1.5px')
-          card.style.setProperty('--spotlight-size', '150px')
-          card.style.setProperty('--border-spot-opacity', '0.9')
-          card.style.setProperty('--hue', 'calc(var(--hue-base) + (var(--xp, 0.5) * var(--spread, 0)))')
-        }
-        
-        const rect = card.getBoundingClientRect()
-        const x = e.clientX - rect.left
-        const y = e.clientY - rect.top
-        
-        // Normalize coordinates (0 to 1) for the hue sweep effect
-        const xp = rect.width > 0 ? Math.min(Math.max(x / rect.width, 0), 1) : 0.5
-        const yp = rect.height > 0 ? Math.min(Math.max(y / rect.height, 0), 1) : 0.5
-        
-        // Update live pointer coordinates
-        card.style.setProperty('--x', `${x.toFixed(2)}px`)
-        card.style.setProperty('--y', `${y.toFixed(2)}px`)
-        card.style.setProperty('--xp', xp.toFixed(3))
-        card.style.setProperty('--yp', yp.toFixed(3))
-      })
-    }
-    
-    document.addEventListener('pointermove', syncPointer, { passive: true })
-    return () => document.removeEventListener('pointermove', syncPointer)
-  }, [currentPage])
+  useWorkspaceGlow(`${currentPage}-${loading}`)
 
   const handleSaveTrade = async (payload) => {
     const isEdit = !!payload.id

@@ -332,6 +332,16 @@ body::after {
   border-radius: 999px;
   letter-spacing: 0.08em;
 }
+.badge-purple {
+  background: var(--accent-dim);
+  border: 1px solid rgba(124, 58, 237, 0.3);
+  color: var(--accent-light);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.6rem;
+  padding: 2px 10px;
+  border-radius: 999px;
+  letter-spacing: 0.08em;
+}
 
 /* Purple gradient text — for big headers like FIFA WC */
 .gradient-text {
@@ -503,70 +513,69 @@ h6 {
 
 /* ── Journal Workspace Classy Glassmorphic UI Overrides ──────────────── */
 
-/* Scoped variables for Journal components */
+/* Scoped variables aligned with GlowCard & Behavior Dashboard */
 .journal-workspace {
-  --bg-workspace-card: rgba(14, 11, 24, 0.65); /* dark mode */
-  --border-workspace-glow: rgba(124, 58, 237, 0.22); /* dark mode */
+  --bg-workspace-card: var(--bg-card);
+  --border-workspace-glow: var(--border);
 }
 
-/* Glassmorphic Cards & Containers (Target only major structural cards with rounded-2xl) */
+/* Cards & Containers (Target major structural cards with rounded-2xl) */
 .journal-workspace .rounded-2xl.bg-white,
 .journal-workspace .rounded-2xl.dark\:bg-\[\#1a1a1a\],
 .journal-workspace .rounded-2xl.dark\:bg-zinc-900\/50,
 .journal-workspace .rounded-2xl.dark\:bg-zinc-950,
 .journal-workspace .rounded-2xl.dark\:bg-\[\#0e0b18\]\/80,
+.journal-workspace .rounded-2xl.dark\:bg-\[\#0e0b18\]\/65,
 .journal-workspace .rounded-2xl.dark\:bg-\[\#0e0b18\]\/40 {
-  position: relative !important; /* Required for GlowCard spotlight borders */
+  position: relative !important;
   background: var(--bg-workspace-card) !important;
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
-  border: 1px solid var(--border-workspace-glow) !important;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04) !important;
+  border: 1.5px solid var(--border-workspace-glow) !important;
+  box-shadow: none !important;
   border-radius: 16px !important;
 }
 
-.dark .journal-workspace .rounded-2xl.bg-white,
-.dark .journal-workspace .rounded-2xl.dark\:bg-\[\#1a1a1a\],
-.dark .journal-workspace .rounded-2xl.dark\:bg-zinc-900\/50,
-.dark .journal-workspace .rounded-2xl.dark\:bg-zinc-950,
-.dark .journal-workspace .rounded-2xl.dark\:bg-\[\#0e0b18\]\/80,
-.dark .journal-workspace .rounded-2xl.dark\:bg-\[\#0e0b18\]\/40 {
-  box-shadow: 0 8px 32px 0 rgba(124, 58, 237, 0.04), inset 0 0 12px rgba(124, 58, 237, 0.04) !important;
-}
-
-/* Sub-containers & inner panels */
+/* Sub-containers & inner panels — match #07050f recessed boxes in Today's Session */
 .journal-workspace .bg-slate-50 {
-  background: var(--bg-base) !important; /* light mode fallback */
+  background: var(--bg-base) !important;
   border: 1px solid var(--border) !important;
-  border-radius: 12px !important;
+  border-radius: 10px !important;
 }
 
 .dark .journal-workspace .bg-slate-50,
 .dark .journal-workspace .dark\:bg-\[\#121212\],
+.dark .journal-workspace .dark\:bg-\[\#121212\]\/50,
 .dark .journal-workspace .dark\:bg-\[\#121212\]\/40,
-.dark .journal-workspace .dark\:bg-\[\#121212\]\/30 {
-  background: rgba(7, 5, 15, 0.5) !important;
-  border: 1px solid rgba(124, 58, 237, 0.12) !important;
-  border-radius: 12px !important;
+.dark .journal-workspace .dark\:bg-\[\#121212\]\/30,
+.dark .journal-workspace .dark\:bg-\[\#151225\]\/45,
+.dark .journal-workspace .dark\:bg-\[\#0e0b18\]\/30,
+.dark .journal-workspace .dark\:bg-\[\#0e0b18\]\/45 {
+  background: var(--bg-base) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 10px !important;
 }
 
-/* Typography Adjustments (Legibility in dark glass theme) */
+/* Typography Adjustments — match Behavior & Risk (.label card headers + Inter metrics) */
 .journal-workspace h2 {
-  font-size: 1.85rem !important; /* Scale up sub-view page titles */
+  font-size: 1.85rem !important;
   font-weight: 500 !important;
   letter-spacing: 0.02em !important;
-}
-
-.journal-workspace h3,
-.journal-workspace h4,
-.journal-workspace h5,
-.journal-workspace h6 {
-  font-family: 'Instrument Serif', Georgia, serif !important;
+  color: var(--text-primary) !important;
 }
 
 .journal-workspace h3 {
-  font-size: 1.35rem !important; /* Scale up card titles */
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 0.65rem !important;
   font-weight: 500 !important;
+  letter-spacing: 0.12em !important;
+  text-transform: uppercase !important;
+  color: var(--text-secondary) !important;
+}
+
+.journal-workspace h4,
+.journal-workspace h5,
+.journal-workspace h6 {
+  font-family: 'Inter', sans-serif !important;
+  letter-spacing: -0.02em !important;
 }
 
 .dark .journal-workspace .text-slate-800,
@@ -745,16 +754,17 @@ h6 {
   border-bottom-right-radius: 12px !important;
 }
 
-/* Flat border lines & list dividers in dark mode */
+/* Borders inside dark workspace cards */
 .dark .journal-workspace .border-slate-200,
+.dark .journal-workspace .border-slate-100,
 .dark .journal-workspace .dark\:border-\[\#2a2a2a\],
 .dark .journal-workspace .dark\:border-\[\#222\] {
-  border-color: rgba(124, 58, 237, 0.15) !important;
+  border-color: var(--border) !important;
 }
 
 .dark .journal-workspace .border-b {
   border-bottom-width: 1px !important;
-  border-bottom-color: rgba(124, 58, 237, 0.15) !important;
+  border-bottom-color: var(--border) !important;
 }
 
 /* ── Responsive Layout & Mobile UI Controls ─────────────────────────── */

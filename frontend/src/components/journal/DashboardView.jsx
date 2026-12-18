@@ -35,8 +35,10 @@ import {
   FolderOpen,
   X
 } from "lucide-react";
+import { GlowCard } from "../GlowCard";
 import { calculateStreak } from "./utils/streak";
 import { PerformanceDashboardSkeleton } from "../ui/Skeleton";
+
 function calculateDrawdownMetrics(trades, initialBalance = 1e4) {
   const sorted = [...trades].sort((a, b) => {
     const timeA = new Date(a.date).getTime();
@@ -55,7 +57,7 @@ function calculateDrawdownMetrics(trades, initialBalance = 1e4) {
     if (currentBalance > peakBalance) {
       peakBalance = currentBalance;
     }
-    const drawdownPct = peakBalance > 0 ? (peakBalance - currentBalance) / peakBalance * 100 : 0;
+    const drawdownPct = peakBalance > 0 ? ((peakBalance - currentBalance) / peakBalance) * 100 : 0;
     if (drawdownPct > maxDrawdownPct) {
       maxDrawdownPct = drawdownPct;
     }
@@ -67,7 +69,7 @@ function calculateDrawdownMetrics(trades, initialBalance = 1e4) {
     });
   });
   const currentDrawdownUsd = peakBalance - currentBalance;
-  const currentDrawdownPct = peakBalance > 0 ? currentDrawdownUsd / peakBalance * 100 : 0;
+  const currentDrawdownPct = peakBalance > 0 ? (currentDrawdownUsd / peakBalance) * 100 : 0;
   return {
     currentBalance,
     peakBalance,
@@ -77,6 +79,106 @@ function calculateDrawdownMetrics(trades, initialBalance = 1e4) {
     drawdownHistory
   };
 }
+
+const CHART_TOOLTIP_STYLE = {
+  backgroundColor: "var(--bg-card)",
+  backdropFilter: "blur(12px)",
+  WebkitBackdropFilter: "blur(12px)",
+  borderColor: "var(--border-bright)",
+  borderRadius: "10px",
+  boxShadow: "0 4px 24px rgba(124,58,237,0.15)",
+  borderWidth: "1px",
+  padding: "10px 14px",
+  fontFamily: "JetBrains Mono, monospace",
+  fontSize: "0.7rem"
+};
+
+const AXIS_TICK = {
+  fill: "var(--text-secondary)",
+  fontSize: 10,
+  fontFamily: "JetBrains Mono, monospace"
+};
+
+const RECESSED_BOX_STYLE = {
+  background: "var(--bg-base)",
+  border: "1px solid var(--border)",
+  borderRadius: 10
+};
+
+function MetricTile({ label, value, sub, color, icon: Icon, barPct, barColor }) {
+  const colorVar =
+    color === "green"
+      ? "var(--green)"
+      : color === "red"
+      ? "var(--red)"
+      : color === "amber"
+      ? "var(--amber)"
+      : color === "purple"
+      ? "var(--accent-light)"
+      : "var(--text-primary)";
+
+  return (
+    <GlowCard
+      size="sm"
+      glowColor="purple"
+      style={{
+        padding: "20px 22px",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "space-between"
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 10 }}>
+        <div className="label">{label}</div>
+        {Icon && <Icon size={14} color={colorVar} />}
+      </div>
+      <div>
+        <div
+          className="metric-num"
+          style={{ fontSize: "1.8rem", lineHeight: 1, color: colorVar }}
+        >
+          {value}
+        </div>
+        {typeof barPct === "number" ? (
+          <div
+            style={{
+              width: "100%",
+              height: 4,
+              borderRadius: 999,
+              marginTop: 10,
+              background: "var(--bg-base)",
+              border: "1px solid var(--border)",
+              overflow: "hidden"
+            }}
+          >
+            <div
+              style={{
+                width: `${Math.min(Math.max(barPct, 0), 100)}%`,
+                height: "100%",
+                background: barColor || colorVar,
+                transition: "width 0.4s ease"
+              }}
+            />
+          </div>
+        ) : (
+          sub && (
+            <div
+              style={{
+                fontFamily: "JetBrains Mono",
+                fontSize: "0.65rem",
+                color: "var(--text-secondary)",
+                marginTop: 6
+              }}
+            >
+              {sub}
+            </div>
+          )
+        )}
+      </div>
+    </GlowCard>
+  );
+}
+
 export default function DashboardView({ showToast, onNavigate }) {
   const [loading, setLoading] = useState(true);
   const [summary, setSummary] = useState(null);
@@ -88,6 +190,7 @@ export default function DashboardView({ showToast, onNavigate }) {
     const today = (/* @__PURE__ */ new Date()).toISOString().substring(0, 10);
     return localStorage.getItem("dismissed_dashboard_streak_date") === today;
   });
+
   const fetchAnalytics = useCallback(async () => {
     setLoading(true);
     try {
@@ -98,7 +201,9 @@ export default function DashboardView({ showToast, onNavigate }) {
         authFetch("/api/market_events").catch(() => null),
         authFetch("/profile/").catch(() => null)
       ]);
-      if (!sumRes.ok || !chartRes.ok || !tradesRes.ok) throw new Error("Failed to load analytics.");
+      if (!sumRes.ok || !chartRes.ok || !tradesRes.ok) {
+        throw new Error("Failed to load analytics.");
+      }
       const sumData = await sumRes.json();
       const chartData = await chartRes.json();
       const tradesData = await tradesRes.json();
@@ -131,51 +236,74 @@ export default function DashboardView({ showToast, onNavigate }) {
       setLoading(false);
     }
   }, [showToast]);
+
   useEffect(() => {
     fetchAnalytics();
   }, [fetchAnalytics]);
+
   if (loading) {
     return <PerformanceDashboardSkeleton />;
   }
   if (!summary || !charts) {
-    return <p className="text-center text-gray-500 py-12">No analytics available.</p>;
+    return (
+      <div className="label" style={{ textAlign: "center", padding: 40, color: "var(--text-muted)" }}>
+        No analytics available.
+      </div>
+    );
   }
+
   const DONUT_COLORS = {
-    Win: "#22c55e",
-    // green-500
-    Loss: "#ef4444",
-    // red-500
-    Breakeven: "#737373",
-    // neutral-500
-    Running: "#3b82f6"
-    // blue-500
+    Win: "#10b981",
+    Loss: "#f43f5e",
+    Breakeven: "#6e6294",
+    Running: "#a78bfa"
   };
-  const donutData = charts.outcomeDistribution.map((item) => ({
-    name: item.outcome,
-    value: item.count,
-    color: DONUT_COLORS[item.outcome] || "#404040"
-  })).filter((x) => x.value > 0);
+
+  const donutData = charts.outcomeDistribution
+    .map((item) => ({
+      name: item.outcome,
+      value: item.count,
+      color: DONUT_COLORS[item.outcome] || "#524b6b"
+    }))
+    .filter((x) => x.value > 0);
+
   const todayStr = (/* @__PURE__ */ new Date()).toISOString().substring(0, 10);
   const todayTrades = trades.filter((t) => t.date === todayStr);
   const todaysNetPnl = todayTrades.reduce((acc, t) => acc + (t.net_pnl_usd || 0), 0);
-  const allStockOrOptions = trades.length > 0 && trades.every(t => t.market === 'Stocks' || t.market === 'Options');
-  const currencySymbol = allStockOrOptions ? '₹' : '$';
-  const dailyLossLimit = profile && profile.daily_max_loss ? profile.daily_max_loss : parseFloat(localStorage.getItem("daily_loss_limit") || "500");
-  const dailyProfitTarget = profile && profile.daily_profit_target ? profile.daily_profit_target : parseFloat(localStorage.getItem("daily_profit_target") || "1000");
-  const lossPct = todaysNetPnl < 0 ? Math.min(100, Math.abs(todaysNetPnl) / dailyLossLimit * 100) : 0;
-  const profitPct = todaysNetPnl > 0 ? Math.min(100, todaysNetPnl / dailyProfitTarget * 100) : 0;
+  const allStockOrOptions =
+    trades.length > 0 && trades.every((t) => t.market === "Stocks" || t.market === "Options");
+  const currencySymbol = allStockOrOptions ? "₹" : "$";
+
+  const dailyLossLimit =
+    profile && profile.daily_max_loss
+      ? profile.daily_max_loss
+      : parseFloat(localStorage.getItem("daily_loss_limit") || "500");
+  const dailyProfitTarget =
+    profile && profile.daily_profit_target
+      ? profile.daily_profit_target
+      : parseFloat(localStorage.getItem("daily_profit_target") || "1000");
+
+  const lossPct = todaysNetPnl < 0 ? Math.min(100, (Math.abs(todaysNetPnl) / dailyLossLimit) * 100) : 0;
+  const profitPct = todaysNetPnl > 0 ? Math.min(100, (todaysNetPnl / dailyProfitTarget) * 100) : 0;
+
   let todayStatus = "active";
   if (todaysNetPnl <= -dailyLossLimit) {
     todayStatus = "locked";
   } else if (todaysNetPnl >= dailyProfitTarget) {
     todayStatus = "target";
   }
-  const initialBalanceSetting = profile && profile.capital ? profile.capital : parseFloat(localStorage.getItem("initial_balance") || "10000");
+
+  const initialBalanceSetting =
+    profile && profile.capital
+      ? profile.capital
+      : parseFloat(localStorage.getItem("initial_balance") || "10000");
   const drawdownThresholdSetting = parseFloat(localStorage.getItem("drawdown_threshold") || "10");
   const drawdownMetrics = calculateDrawdownMetrics(trades, initialBalanceSetting);
   const showDrawdownLimitWarning = drawdownMetrics.currentDrawdownPct >= drawdownThresholdSetting;
+
   const streakInfo = calculateStreak(trades);
   const showStreakWarning = streakInfo.consecutiveLosses >= 3 && !isStreakBannerDismissed;
+
   let totalRulesChecked = 0;
   let totalRulesFollowed = 0;
   trades.forEach((t) => {
@@ -184,22 +312,16 @@ export default function DashboardView({ showToast, onNavigate }) {
     totalRulesFollowed += fCount;
     totalRulesChecked += fCount + bCount;
   });
-  const followRate = totalRulesChecked === 0 ? 100 : Math.round(totalRulesFollowed / totalRulesChecked * 100);
-  let followColor = "text-green-400";
-  let followProgressBg = "bg-green-500";
-  if (followRate < 70) {
-    followColor = "text-red-500";
-    followProgressBg = "bg-red-500";
-  } else if (followRate < 90) {
-    followColor = "text-yellow-500";
-    followProgressBg = "bg-yellow-500";
-  }
+  const followRate = totalRulesChecked === 0 ? 100 : Math.round((totalRulesFollowed / totalRulesChecked) * 100);
+  const followSemantic = followRate >= 90 ? "green" : followRate >= 70 ? "amber" : "red";
+
   const keyEventsThisWeek = newsEvents.filter((e) => {
     const currency = (e.country || "").toUpperCase();
     const isUSDorEUR = currency === "USD" || currency === "EUR";
     const isHigh = String(e.impact || "").toLowerCase() === "high";
     return isUSDorEUR && isHigh;
   });
+
   const sortedKeyEventsTable = [...keyEventsThisWeek].sort((a, b) => {
     const dDiff = (a.date || "").localeCompare(b.date || "");
     if (dDiff !== 0) return dDiff;
@@ -207,6 +329,7 @@ export default function DashboardView({ showToast, onNavigate }) {
     if (b.time === "All Day") return 1;
     return (a.time || "").localeCompare(b.time || "");
   });
+
   const getEventTimeISTandEST = (timeStr, dateStr) => {
     if (!timeStr || timeStr.toLowerCase().trim() === "all day") {
       return { ist: "All Day", est: "All Day" };
@@ -216,458 +339,482 @@ export default function DashboardView({ showToast, onNavigate }) {
       if (match) {
         const [time, period] = match.slice(1);
         const [hours, minutes] = time.split(":").map(Number);
-        let h = hours % 12 + (period.toLowerCase() === "pm" ? 12 : 0);
+        const h = (hours % 12) + (period.toLowerCase() === "pm" ? 12 : 0);
         const [year, month, day] = dateStr.split("-").map(Number);
         const estDate = new Date(Date.UTC(year, month - 1, day, h, minutes));
         const istDate = new Date(estDate.getTime() + 9.5 * 60 * 60 * 1e3);
-        const fmt = (d) => d.toLocaleTimeString("en-US", {
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: true,
-          timeZone: "UTC"
-        });
+        const fmt = (d) =>
+          d.toLocaleTimeString("en-US", {
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: true,
+            timeZone: "UTC"
+          });
         return { est: fmt(estDate), ist: fmt(istDate) };
-      } else {
-        return { ist: timeStr, est: timeStr };
       }
+      return { ist: timeStr, est: timeStr };
     } catch {
       return { ist: timeStr, est: timeStr };
     }
   };
+
   const handleDismissStreak = () => {
     const today = (/* @__PURE__ */ new Date()).toISOString().substring(0, 10);
     localStorage.setItem("dismissed_dashboard_streak_date", today);
     setIsStreakBannerDismissed(true);
   };
-  return <div className="space-y-6 pb-10">
-      {
-    /* Consecutive Losses Warning Banner */
-  }
-      {showStreakWarning && <div className="bg-yellow-500/10 border border-yellow-500/30 text-yellow-500 rounded-xl p-4 flex items-center justify-between shadow-md">
-          <div className="flex items-center gap-2.5">
-            <AlertTriangle className="w-5 h-5 shrink-0" />
-            <p className="text-xs sm:text-sm font-medium">
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16, paddingBottom: 40 }}>
+      {showStreakWarning && (
+        <div
+          style={{
+            background: "rgba(245, 158, 11, 0.08)",
+            border: "1px solid rgba(245, 158, 11, 0.3)",
+            color: "var(--amber)",
+            borderRadius: 12,
+            padding: "12px 16px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <AlertTriangle size={16} />
+            <span style={{ fontFamily: "Inter", fontSize: "0.82rem", fontWeight: 500 }}>
               You're on a {streakInfo.consecutiveLosses}-loss streak. Consider reviewing your last trades before continuing.
-            </p>
+            </span>
           </div>
           <button
-    type="button"
-    onClick={handleDismissStreak}
-    className="p-1.5 hover:bg-yellow-500/10 rounded-lg text-yellow-500 transition-colors cursor-pointer"
-  >
-            <X className="w-4 h-4" />
+            type="button"
+            onClick={handleDismissStreak}
+            style={{ background: "none", border: "none", color: "var(--amber)", cursor: "pointer", padding: 4 }}
+          >
+            <X size={15} />
           </button>
-        </div>}
-
-      {
-    /* Drawdown Alert Banner */
-  }
-      {showDrawdownLimitWarning && <div className="bg-red-500/10 border border-red-500/30 text-red-500 rounded-xl p-4 flex items-center gap-2.5 shadow-md">
-          <AlertCircle className="w-5 h-5 shrink-0" />
-          <p className="text-xs sm:text-sm font-medium uppercase font-mono tracking-wider">
-            DRAWDOWN ALERT: Current drawdown of {drawdownMetrics.currentDrawdownPct.toFixed(2)}% exceeds your {drawdownThresholdSetting}% limit! Stop trading or reduce risk.
-          </p>
-        </div>}
-      {
-    /* 9 Stat Cards Grid */
-  }
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-        {
-    /* Total Net PnL */
-  }
-        <div className="col-span-2 sm:col-span-2 lg:col-span-2 bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-4 flex flex-col justify-between shadow-lg">
-          <div className="flex justify-between items-center text-[#475569] dark:text-gray-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Total Net PnL</span>
-            <Coins className="w-5 h-5 text-yellow-500" />
-          </div>
-          <div>
-            <div className={`text-xl lg:text-2xl font-black font-mono tracking-tight ${summary.totalNetPnl >= 0 ? "text-green-600 dark:text-green-500" : "text-red-600 dark:text-red-500"}`}>
-              {summary.totalNetPnl >= 0 ? `+${currencySymbol}${summary.totalNetPnl.toFixed(2)}` : `-${currencySymbol}${Math.abs(summary.totalNetPnl).toFixed(2)}`}
-            </div>
-            <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-1 font-sans">Net realized profit &amp; loss</p>
-          </div>
         </div>
+      )}
 
-        {
-    /* Win Rate % */
-  }
-        <div className="col-span-1 bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-4 flex flex-col justify-between shadow-lg">
-          <div className="flex justify-between items-center text-[#475569] dark:text-gray-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Win Rate</span>
-            <Percent className="w-5 h-5 text-green-500" />
-          </div>
-          <div>
-            <div className="text-xl lg:text-2xl font-black font-mono text-green-600 dark:text-green-400 tracking-tight">
-              {summary.winRate.toFixed(1)}%
-            </div>
-            <div className="w-full bg-slate-100 dark:bg-[#2a2a2a] h-1.5 mt-2 rounded-full overflow-hidden">
-              <div className="bg-green-500 h-full transition-all duration-500" style={{ width: `${summary.winRate}%` }} />
-            </div>
-          </div>
+      {showDrawdownLimitWarning && (
+        <div
+          style={{
+            background: "var(--red-glow)",
+            border: "1px solid rgba(244, 63, 94, 0.35)",
+            color: "var(--red)",
+            borderRadius: 12,
+            padding: "12px 16px",
+            display: "flex",
+            alignItems: "center",
+            gap: 10
+          }}
+        >
+          <AlertCircle size={16} />
+          <span style={{ fontFamily: "JetBrains Mono", fontSize: "0.72rem", letterSpacing: "0.06em" }}>
+            DRAWDOWN ALERT: Current drawdown of {drawdownMetrics.currentDrawdownPct.toFixed(2)}% exceeds your {drawdownThresholdSetting}% limit.
+          </span>
         </div>
+      )}
 
-        {
-    /* Total Trades */
-  }
-        <div className="col-span-1 bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-4 flex flex-col justify-between shadow-lg">
-          <div className="flex justify-between items-center text-[#475569] dark:text-gray-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Trades</span>
-            <Activity className="w-5 h-5 text-blue-500" />
-          </div>
-          <div>
-            <div className="text-xl lg:text-2xl font-black font-mono text-[#0f172a] dark:text-white tracking-tight">
-              {summary.totalTrades}
-            </div>
-            <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-1 font-sans">Logged executions</p>
-          </div>
-        </div>
-
-        {
-    /* Profit Factor */
-  }
-        <div className="col-span-1 bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-4 flex flex-col justify-between shadow-lg">
-          <div className="flex justify-between items-center text-[#475569] dark:text-gray-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Prof. Factor</span>
-            <TrendingUp className="w-5 h-5 text-purple-500" />
-          </div>
-          <div>
-            <div className={`text-xl lg:text-2xl font-black font-mono tracking-tight ${summary.profitFactor >= 1.5 ? "text-green-600 dark:text-green-400" : "text-yellow-600 dark:text-yellow-500"}`}>
-              {summary.profitFactor.toFixed(2)}
-            </div>
-            <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-1 font-sans">Gross Wins / Losses</p>
-          </div>
-        </div>
-
-        {
-    /* Average Win (USD) */
-  }
-        <div className="col-span-1 bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-4 flex flex-col justify-between shadow-lg">
-          <div className="flex justify-between items-center text-[#475569] dark:text-gray-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Avg Win</span>
-            <TrendingUp className="w-5 h-5 text-green-400" />
-          </div>
-          <div>
-            <div className="text-xl lg:text-2xl font-black font-mono text-green-600 dark:text-green-400 tracking-tight">
-              +{currencySymbol}{summary.averageWin.toFixed(2)}
-            </div>
-            <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-1 font-sans">Per winning trade</p>
-          </div>
-        </div>
-
-        {
-    /* Average Loss (USD) */
-  }
-        <div className="col-span-1 bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-4 flex flex-col justify-between shadow-lg">
-          <div className="flex justify-between items-center text-[#475569] dark:text-gray-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Avg Loss</span>
-            <TrendingDown className="w-5 h-5 text-red-400" />
-          </div>
-          <div>
-            <div className="text-xl lg:text-2xl font-black font-mono text-red-600 dark:text-red-400 tracking-tight">
-              -{currencySymbol}{Math.abs(summary.averageLoss).toFixed(2)}
-            </div>
-            <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-1 font-sans">Per losing trade</p>
-          </div>
-        </div>
-
-        {
-    /* Best / Worst Trade (USD) */
-  }
-        <div className="col-span-1 bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-4 flex flex-col justify-between shadow-lg">
-          <div className="flex justify-between items-center text-[#475569] dark:text-gray-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Best Trade</span>
-            <ShieldCheck className="w-5 h-5 text-emerald-400" />
-          </div>
-          <div>
-            <div className="text-xl lg:text-2xl font-black font-mono text-green-600 dark:text-green-400 tracking-tight">
-              +{currencySymbol}{summary.bestTrade.toFixed(2)}
-            </div>
-            <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-1 font-sans">Record single gain</p>
-          </div>
-        </div>
-
-        {
-    /* Total Fees Paid */
-  }
-        <div className="col-span-1 bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-4 flex flex-col justify-between shadow-lg">
-          <div className="flex justify-between items-center text-[#475569] dark:text-gray-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Total Fees</span>
-            <Calculator className="w-5 h-5 text-red-500" />
-          </div>
-          <div>
-            <div className="text-xl lg:text-2xl font-black font-mono text-red-600 dark:text-red-400 tracking-tight">
-              -{currencySymbol}{summary.totalFees.toFixed(2)}
-            </div>
-            <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-1 font-sans">Commissions &amp; fees paid</p>
-          </div>
-        </div>
-
-        {
-    /* Rules Followed Rate % Card */
-  }
-        <div className="col-span-1 bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-4 flex flex-col justify-between shadow-lg">
-          <div className="flex justify-between items-center text-[#475569] dark:text-gray-400 text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>Rules Followed</span>
-            <ShieldCheck className="w-5 h-5 text-blue-500" />
-          </div>
-          <div>
-            <div className={`text-xl lg:text-2xl font-black font-mono tracking-tight ${followColor.includes("text-green") ? "text-green-600 dark:text-green-400" : "text-yellow-600 dark:text-yellow-500"}`}>
-              {followRate}%
-            </div>
-            <div className="w-full bg-slate-100 dark:bg-[#2a2a2a] h-1.5 mt-2 rounded-full overflow-hidden" title={`${followRate}% follow-rate`}>
-              <div className={`${followProgressBg} h-full transition-all duration-500`} style={{ width: `${followRate}%` }} />
-            </div>
-          </div>
-        </div>
+      {/* Primary KPIs Row (4 uniform GlowCards matching Behavior & Risk) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <MetricTile
+          label="Total Net PnL"
+          value={
+            summary.totalNetPnl >= 0
+              ? `+${currencySymbol}${summary.totalNetPnl.toFixed(2)}`
+              : `-${currencySymbol}${Math.abs(summary.totalNetPnl).toFixed(2)}`
+          }
+          sub="Net realized profit & loss"
+          color={summary.totalNetPnl >= 0 ? "green" : "red"}
+          icon={Coins}
+        />
+        <MetricTile
+          label="Win Rate"
+          value={`${summary.winRate.toFixed(1)}%`}
+          color={summary.winRate >= 55 ? "green" : "amber"}
+          icon={Percent}
+          barPct={summary.winRate}
+          barColor="var(--green)"
+        />
+        <MetricTile
+          label="Trades"
+          value={summary.totalTrades}
+          sub="Logged executions"
+          color="purple"
+          icon={Activity}
+        />
+        <MetricTile
+          label="Profit Factor"
+          value={summary.profitFactor.toFixed(2)}
+          sub="Gross wins / losses"
+          color={summary.profitFactor >= 1.5 ? "green" : "amber"}
+          icon={TrendingUp}
+        />
       </div>
 
-      {
-    /* Risk Controls & Streak Trackers Row */
-  }
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {
-    /* Card 1: Today's Status (Daily Loss Limit / Profit Target) */
-  }
-        <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl flex flex-col justify-between space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-[#222] pb-3">
-            <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">Today's Risk Status</h3>
-            <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider font-mono ${todayStatus === "locked" ? "bg-red-500/10 text-red-500" : todayStatus === "target" ? "bg-green-500/10 text-green-500" : "bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400"}`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${todayStatus === "locked" ? "bg-red-500" : todayStatus === "target" ? "bg-green-500" : "bg-emerald-400"}`} />
-              <span>{todayStatus === "locked" ? "Hit Loss Limit" : todayStatus === "target" ? "Target Hit" : "Active"}</span>
+      {/* Secondary KPIs Row (5 uniform GlowCards using .grid-metrics) */}
+      <div className="grid-metrics">
+        <MetricTile
+          label="Avg Win"
+          value={`+${currencySymbol}${summary.averageWin.toFixed(2)}`}
+          sub="Per winning trade"
+          color="green"
+          icon={TrendingUp}
+        />
+        <MetricTile
+          label="Avg Loss"
+          value={`-${currencySymbol}${Math.abs(summary.averageLoss).toFixed(2)}`}
+          sub="Per losing trade"
+          color="red"
+          icon={TrendingDown}
+        />
+        <MetricTile
+          label="Best Trade"
+          value={`+${currencySymbol}${summary.bestTrade.toFixed(2)}`}
+          sub="Record single gain"
+          color="green"
+          icon={ShieldCheck}
+        />
+        <MetricTile
+          label="Total Fees"
+          value={`-${currencySymbol}${summary.totalFees.toFixed(2)}`}
+          sub="Commissions & fees paid"
+          color="red"
+          icon={Calculator}
+        />
+        <MetricTile
+          label="Rules Followed"
+          value={`${followRate}%`}
+          color={followSemantic}
+          icon={ShieldCheck}
+          barPct={followRate}
+          barColor={`var(--${followSemantic})`}
+        />
+      </div>
+
+      {/* Risk Controls & Streak Row */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+        {/* Card 1: Today's Risk Status */}
+        <GlowCard
+          glowColor="purple"
+          style={{ padding: "22px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 16 }}
+        >
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <div className="label">Today's Risk Status</div>
+            <span
+              className={
+                todayStatus === "locked"
+                  ? "badge-red"
+                  : todayStatus === "target"
+                  ? "badge-green"
+                  : "badge-purple"
+              }
+            >
+              {todayStatus === "locked" ? "HIT LIMIT" : todayStatus === "target" ? "TARGET HIT" : "ACTIVE"}
             </span>
           </div>
 
-          <div className="space-y-4">
-            <div className="flex justify-between items-end">
-              <span className="text-xs text-[#475569] dark:text-gray-400 font-mono">Today's Net PnL</span>
-              <span className={`text-lg font-black font-mono ${todaysNetPnl >= 0 ? "text-green-500" : "text-red-500"}`}>
-                {todaysNetPnl >= 0 ? `+${currencySymbol}${todaysNetPnl.toFixed(2)}` : `-${currencySymbol}${Math.abs(todaysNetPnl).toFixed(2)}`}
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", ...RECESSED_BOX_STYLE, padding: "10px 12px" }}>
+              <span className="label" style={{ fontSize: "0.58rem" }}>Today's Net PnL</span>
+              <span
+                className="metric-num"
+                style={{ fontSize: "1.15rem", color: todaysNetPnl >= 0 ? "var(--green)" : "var(--red)" }}
+              >
+                {todaysNetPnl >= 0
+                  ? `+${currencySymbol}${todaysNetPnl.toFixed(2)}`
+                  : `-${currencySymbol}${Math.abs(todaysNetPnl).toFixed(2)}`}
               </span>
             </div>
 
-            {
-    /* Daily Loss Limit Progress */
-  }
-            <div className="space-y-1">
-              <div className="flex justify-between text-[11px] font-mono">
-                <span className="text-[#475569] dark:text-gray-400">Daily Loss Limit ({currencySymbol}{dailyLossLimit})</span>
-                <span className="text-red-500 dark:text-red-400">{lossPct.toFixed(0)}%</span>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontFamily: "JetBrains Mono", fontSize: "0.65rem" }}>
+                <span style={{ color: "var(--text-secondary)" }}>Daily Loss Limit ({currencySymbol}{dailyLossLimit})</span>
+                <span style={{ color: "var(--red)" }}>{lossPct.toFixed(0)}%</span>
               </div>
-              <div className="w-full bg-slate-100 dark:bg-[#151225]/45 h-2 rounded-full overflow-hidden">
-                <div
-    className={`h-full transition-all duration-300 ${lossPct >= 100 ? "bg-red-600" : "bg-red-500/85"}`}
-    style={{ width: `${lossPct}%` }}
-  />
+              <div style={{ height: 4, borderRadius: 999, background: "var(--bg-base)", border: "1px solid var(--border)", overflow: "hidden" }}>
+                <div style={{ width: `${lossPct}%`, height: "100%", background: "var(--red)", transition: "width 0.3s" }} />
               </div>
             </div>
 
-            {
-    /* Daily Profit Target Progress */
-  }
-            <div className="space-y-1">
-              <div className="flex justify-between text-[11px] font-mono">
-                <span className="text-[#475569] dark:text-gray-400">Daily Profit Target ({currencySymbol}{dailyProfitTarget})</span>
-                <span className="text-green-600 dark:text-green-400">{profitPct.toFixed(0)}%</span>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontFamily: "JetBrains Mono", fontSize: "0.65rem" }}>
+                <span style={{ color: "var(--text-secondary)" }}>Daily Profit Target ({currencySymbol}{dailyProfitTarget})</span>
+                <span style={{ color: "var(--green)" }}>{profitPct.toFixed(0)}%</span>
               </div>
-              <div className="w-full bg-slate-100 dark:bg-[#151225]/45 h-2 rounded-full overflow-hidden">
-                <div
-    className={`h-full transition-all duration-300 ${profitPct >= 100 ? "bg-green-500" : "bg-green-500/85"}`}
-    style={{ width: `${profitPct}%` }}
-  />
+              <div style={{ height: 4, borderRadius: 999, background: "var(--bg-base)", border: "1px solid var(--border)", overflow: "hidden" }}>
+                <div style={{ width: `${profitPct}%`, height: "100%", background: "var(--green)", transition: "width 0.3s" }} />
               </div>
             </div>
           </div>
-        </div>
+        </GlowCard>
 
-        {
-    /* Card 2: Streak Tracker */
-  }
-        <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl flex flex-col justify-between space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-[#222] pb-3">
-            <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide flex items-center gap-1.5">
-              <Flame className="w-4 h-4 text-amber-400" />
+        {/* Card 2: Streak Tracker */}
+        <GlowCard
+          glowColor="purple"
+          style={{ padding: "22px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 16 }}
+        >
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <div className="label" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <Flame size={12} color="var(--amber)" />
               <span>Streak Tracker</span>
-            </h3>
-            <span className="text-xs font-bold font-mono text-blue-600 dark:text-blue-400 px-2 py-0.5 bg-slate-100 dark:bg-[#151225]/45 rounded border border-slate-200 dark:border-violet-500/15">
-              Active
-            </span>
+            </div>
+            <span className="badge-purple">Active</span>
           </div>
 
-          <div className="grid grid-cols-2 gap-4 py-1">
-            <div className="bg-slate-50 dark:bg-[#151225]/45 border border-slate-100 dark:border-violet-500/15 p-3 rounded-xl text-center">
-              <p className="text-[10px] uppercase tracking-wider text-[#475569] dark:text-gray-400 font-semibold">Current Streak</p>
-              <h4 className="text-lg font-black font-mono mt-1 text-[#0f172a] dark:text-white inline-flex items-center justify-center gap-1.5">
-                {streakInfo.type === "Win" ? <Flame className="w-4 h-4 text-amber-400" /> : streakInfo.type === "Loss" ? <Snowflake className="w-4 h-4 text-sky-400" /> : <Minus className="w-4 h-4 text-violet-400" />}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            <div style={{ ...RECESSED_BOX_STYLE, padding: "14px 10px", textAlign: "center" }}>
+              <div className="label" style={{ fontSize: "0.55rem", marginBottom: 6 }}>Current Streak</div>
+              <div className="metric-num" style={{ fontSize: "1.2rem", color: "var(--text-primary)", display: "inline-flex", alignItems: "center", gap: 5 }}>
+                {streakInfo.type === "Win" ? (
+                  <Flame size={14} color="var(--amber)" />
+                ) : streakInfo.type === "Loss" ? (
+                  <Snowflake size={14} color="var(--accent-light)" />
+                ) : (
+                  <Minus size={14} color="var(--accent-light)" />
+                )}
                 <span>{streakInfo.count} {streakInfo.type !== "none" ? `${streakInfo.type}s` : "None"}</span>
-              </h4>
+              </div>
             </div>
 
-            <div className="bg-slate-50 dark:bg-[#151225]/45 border border-slate-100 dark:border-violet-500/15 p-3 rounded-xl text-center">
-              <p className="text-[10px] uppercase tracking-wider text-[#475569] dark:text-gray-400 font-semibold">Consecutive Losses</p>
-              <h4 className={`text-lg font-black font-mono mt-1 ${streakInfo.consecutiveLosses >= 3 ? "text-red-500 dark:text-red-400 font-black" : "text-gray-400 dark:text-gray-500"}`}>
+            <div style={{ ...RECESSED_BOX_STYLE, padding: "14px 10px", textAlign: "center" }}>
+              <div className="label" style={{ fontSize: "0.55rem", marginBottom: 6 }}>Consec. Losses</div>
+              <div
+                className="metric-num"
+                style={{
+                  fontSize: "1.2rem",
+                  color: streakInfo.consecutiveLosses >= 3 ? "var(--red)" : "var(--text-secondary)"
+                }}
+              >
                 {streakInfo.consecutiveLosses}
-              </h4>
+              </div>
             </div>
           </div>
 
-          <div className="border-t border-slate-100 dark:border-[#222] pt-3 flex justify-between text-[11px] font-mono">
+          <div
+            style={{
+              borderTop: "1px solid var(--border)",
+              paddingTop: 10,
+              display: "flex",
+              justifyContent: "space-between",
+              fontFamily: "JetBrains Mono",
+              fontSize: "0.65rem"
+            }}
+          >
             <div>
-              <span className="text-[#475569] dark:text-gray-400">Best Win: </span>
-              <span className="font-bold text-green-600 dark:text-green-400">{streakInfo.maxWinStreak}</span>
+              <span style={{ color: "var(--text-secondary)" }}>Best Win: </span>
+              <span style={{ color: "var(--green)", fontWeight: 700 }}>{streakInfo.maxWinStreak}</span>
             </div>
             <div>
-              <span className="text-[#475569] dark:text-gray-400">Worst Loss: </span>
-              <span className="font-bold text-red-500 dark:text-red-400">{streakInfo.maxLossStreak}</span>
+              <span style={{ color: "var(--text-secondary)" }}>Worst Loss: </span>
+              <span style={{ color: "var(--red)", fontWeight: 700 }}>{streakInfo.maxLossStreak}</span>
             </div>
           </div>
-        </div>
+        </GlowCard>
 
-        {
-    /* Card 3: Drawdown Tracker */
-  }
-        <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl flex flex-col justify-between space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-[#222] pb-3">
-            <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide flex items-center gap-1.5">
-              <TrendingDown className="w-4 h-4 text-rose-400" />
+        {/* Card 3: Drawdown Tracker */}
+        <GlowCard
+          glowColor="purple"
+          style={{ padding: "22px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 14 }}
+        >
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <div className="label" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <TrendingDown size={12} color="var(--red)" />
               <span>Drawdown Tracker</span>
-            </h3>
-            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider font-mono ${showDrawdownLimitWarning ? "bg-red-500/10 text-red-500" : "bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400"}`}>
-              Drawdown: {drawdownMetrics.currentDrawdownPct.toFixed(2)}%
+            </div>
+            <span className={showDrawdownLimitWarning ? "badge-red" : "badge-green"}>
+              {drawdownMetrics.currentDrawdownPct.toFixed(2)}%
             </span>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 text-center text-xs font-mono">
-            <div className="bg-slate-50 dark:bg-[#151225]/45 py-2 px-1 rounded-lg">
-              <span className="text-[9px] uppercase text-[#475569] dark:text-gray-500 block font-semibold">Peak Bal.</span>
-              <span className="text-[#0f172a] dark:text-white font-bold block mt-0.5">{currencySymbol}{drawdownMetrics.peakBalance.toFixed(0)}</span>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+            <div style={{ ...RECESSED_BOX_STYLE, padding: "10px 6px", textAlign: "center" }}>
+              <div className="label" style={{ fontSize: "0.52rem", marginBottom: 4 }}>Peak Bal.</div>
+              <div className="metric-num" style={{ fontSize: "0.95rem", color: "var(--text-primary)" }}>
+                {currencySymbol}{drawdownMetrics.peakBalance.toFixed(0)}
+              </div>
             </div>
-            <div className="bg-slate-50 dark:bg-[#151225]/45 py-2 px-1 rounded-lg">
-              <span className="text-[9px] uppercase text-[#475569] dark:text-gray-500 block font-semibold">Current DD</span>
-              <span className="text-red-500 dark:text-red-400 font-bold block mt-0.5">-{currencySymbol}{drawdownMetrics.currentDrawdownUsd.toFixed(0)}</span>
+            <div style={{ ...RECESSED_BOX_STYLE, padding: "10px 6px", textAlign: "center" }}>
+              <div className="label" style={{ fontSize: "0.52rem", marginBottom: 4 }}>Current DD</div>
+              <div className="metric-num" style={{ fontSize: "0.95rem", color: "var(--red)" }}>
+                -{currencySymbol}{drawdownMetrics.currentDrawdownUsd.toFixed(0)}
+              </div>
             </div>
-            <div className="bg-slate-50 dark:bg-[#151225]/45 py-2 px-1 rounded-lg">
-              <span className="text-[9px] uppercase text-[#475569] dark:text-gray-500 block font-semibold">Max DD %</span>
-              <span className="text-red-500 dark:text-red-400 font-bold block mt-0.5">{drawdownMetrics.maxDrawdownPct.toFixed(1)}%</span>
+            <div style={{ ...RECESSED_BOX_STYLE, padding: "10px 6px", textAlign: "center" }}>
+              <div className="label" style={{ fontSize: "0.52rem", marginBottom: 4 }}>Max DD</div>
+              <div className="metric-num" style={{ fontSize: "0.95rem", color: "var(--red)" }}>
+                {drawdownMetrics.maxDrawdownPct.toFixed(1)}%
+              </div>
             </div>
           </div>
 
-          {
-    /* Drawdown Mini area chart */
-  }
-          <div className="h-16 w-full">
-            {drawdownMetrics.drawdownHistory.length === 0 ? <div className="text-[10px] text-[#475569] dark:text-gray-600 text-center py-4">No drawdown record</div> : <ResponsiveContainer width="100%" height="100%">
+          <div style={{ height: 64, width: "100%" }}>
+            {drawdownMetrics.drawdownHistory.length === 0 ? (
+              <div className="label" style={{ textAlign: "center", paddingTop: 22, color: "var(--text-muted)" }}>
+                No drawdown record
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={drawdownMetrics.drawdownHistory} margin={{ top: 0, bottom: 0, left: 0, right: 0 }}>
                   <defs>
                     <linearGradient id="drawdownGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#ef4444" stopOpacity={0.4} />
-                      <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
+                      <stop offset="5%" stopColor="#f43f5e" stopOpacity={0.4} />
+                      <stop offset="95%" stopColor="#f43f5e" stopOpacity={0} />
                     </linearGradient>
                   </defs>
                   <Tooltip
-    contentStyle={{ backgroundColor: "var(--bg-card)", borderColor: "var(--border-bright)", color: "var(--text-primary)", borderRadius: "10px", fontSize: "10px" }}
-    itemStyle={{ color: "#fb7185" }}
-    labelStyle={{ color: "var(--text-primary)" }}
-    labelClassName="hidden"
-  />
-                  <Area type="monotone" dataKey="drawdownPct" stroke="#ef4444" fillOpacity={1} fill="url(#drawdownGrad)" strokeWidth={1.5} />
+                    contentStyle={CHART_TOOLTIP_STYLE}
+                    itemStyle={{ color: "var(--red)" }}
+                    labelStyle={{ color: "var(--text-primary)" }}
+                    labelClassName="hidden"
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="drawdownPct"
+                    stroke="#f43f5e"
+                    fillOpacity={1}
+                    fill="url(#drawdownGrad)"
+                    strokeWidth={1.5}
+                  />
                 </AreaChart>
-              </ResponsiveContainer>}
+              </ResponsiveContainer>
+            )}
           </div>
-        </div>
+        </GlowCard>
 
-        {
-    /* Card 4: ⚡ Key Events This Week */
-  }
-        <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl flex flex-col justify-between space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-[#222] pb-3">
-            <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide flex items-center gap-1.5">
-              <Zap className="w-4 h-4 text-amber-400" />
-              <span>Key Events This Week</span>
-            </h3>
-            <span className="text-[10px] uppercase font-bold font-mono tracking-wider bg-red-500/10 text-red-500 px-2 py-0.5 rounded">
-              High Impact
-            </span>
+        {/* Card 4: Key Events This Week */}
+        <GlowCard
+          glowColor="purple"
+          style={{ padding: "22px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 14 }}
+        >
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <div className="label" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <Zap size={12} color="var(--amber)" />
+              <span>Key Events</span>
+            </div>
+            <span className="badge-red">HIGH IMPACT</span>
           </div>
 
-          <div className="flex-1 overflow-y-auto max-h-[160px] pr-1 space-y-2.5 scrollbar-thin">
-            {newsEvents.length === 0 ? <div className="h-full flex flex-col items-center justify-center text-center p-4 space-y-3">
-                <FolderOpen className="w-5 h-5 text-slate-400 dark:text-gray-500" />
-                <p className="text-xs text-slate-500 dark:text-gray-400 font-bold leading-relaxed">
+          <div style={{ flex: 1, overflowY: "auto", maxHeight: 156, display: "flex", flexDirection: "column", gap: 8 }}>
+            {newsEvents.length === 0 ? (
+              <div style={{ height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", gap: 10, padding: 8 }}>
+                <FolderOpen size={18} color="var(--text-muted)" />
+                <p style={{ fontFamily: "JetBrains Mono", fontSize: "0.65rem", color: "var(--text-secondary)", margin: 0 }}>
                   Import Forex Calendar CSV to see key events
                 </p>
                 <button
-    type="button"
-    onClick={() => onNavigate && onNavigate("ff_calendar")}
-    className="btn-neon btn-neon-sm cursor-pointer"
-  >
+                  type="button"
+                  onClick={() => onNavigate && onNavigate("ff_calendar")}
+                  className="btn-neon btn-neon-sm cursor-pointer"
+                >
                   Go to Calendar
                 </button>
-              </div> : keyEventsThisWeek.length === 0 ? <div className="h-full flex items-center justify-center text-center p-3">
-                <p className="text-xs text-green-600 dark:text-green-400 font-bold leading-normal inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>No high-impact USD/EUR events this week</span>
-                </p>
-              </div> : sortedKeyEventsTable.map((e, idx) => {
-    const times = getEventTimeISTandEST(e.time, e.date);
-    let readableDate = "";
-    try {
-      const parts = e.date.split("-");
-      if (parts.length === 3) {
-        const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-        readableDate = `${months[parseInt(parts[1], 10) - 1]} ${parseInt(parts[2], 10)}`;
-      }
-    } catch {
-      readableDate = e.date;
-    }
-    return <div key={idx} className="flex justify-between items-start gap-2.5 bg-slate-50 dark:bg-[#121212] p-2.5 rounded-xl border border-slate-100 dark:border-[#222]">
-                    <div className="space-y-0.5 overflow-hidden text-left">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[10px] font-mono text-[#475569] dark:text-gray-500 font-bold" title={e.country}>
+              </div>
+            ) : keyEventsThisWeek.length === 0 ? (
+              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", gap: 6 }}>
+                <CheckCircle2 size={15} color="var(--green)" />
+                <span style={{ fontFamily: "JetBrains Mono", fontSize: "0.68rem", color: "var(--green)" }}>
+                  No high-impact USD/EUR events
+                </span>
+              </div>
+            ) : (
+              sortedKeyEventsTable.map((e, idx) => {
+                const times = getEventTimeISTandEST(e.time, e.date);
+                let readableDate = e.date;
+                try {
+                  const parts = e.date.split("-");
+                  if (parts.length === 3) {
+                    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+                    readableDate = `${months[parseInt(parts[1], 10) - 1]} ${parseInt(parts[2], 10)}`;
+                  }
+                } catch {
+                  readableDate = e.date;
+                }
+                return (
+                  <div
+                    key={idx}
+                    style={{
+                      ...RECESSED_BOX_STYLE,
+                      padding: "8px 10px",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "flex-start",
+                      gap: 10
+                    }}
+                  >
+                    <div style={{ overflow: "hidden" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
+                        <span style={{ fontFamily: "JetBrains Mono", fontSize: "0.6rem", color: "var(--accent-light)", fontWeight: 700 }}>
                           {e.country}
                         </span>
-                        <span className="text-[9px] text-[#475569] dark:text-gray-400 font-bold bg-slate-100 dark:bg-[#1e1e1e] px-1 rounded">
+                        <span style={{ fontFamily: "JetBrains Mono", fontSize: "0.58rem", color: "var(--text-muted)" }}>
                           {readableDate}
                         </span>
                       </div>
-                      <h4 className="text-[11px] font-bold text-[#0f172a] dark:text-white leading-tight truncate" title={e.title}>
+                      <div
+                        style={{
+                          fontFamily: "Inter",
+                          fontSize: "0.72rem",
+                          fontWeight: 600,
+                          color: "var(--text-primary)",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis"
+                        }}
+                        title={e.title}
+                      >
                         {e.title}
-                      </h4>
+                      </div>
                     </div>
-                    <div className="text-right shrink-0">
-                      <div className="text-[11px] font-black text-[#0f172a] dark:text-white font-mono">{times.ist}</div>
-                      <div className="text-[9px] text-[#94a3b8] dark:text-gray-500 font-mono">IST</div>
+                    <div style={{ textAlign: "right", flexShrink: 0, fontFamily: "JetBrains Mono" }}>
+                      <div style={{ fontSize: "0.68rem", fontWeight: 700, color: "var(--text-primary)" }}>{times.ist}</div>
+                      <div style={{ fontSize: "0.55rem", color: "var(--text-muted)" }}>IST</div>
                     </div>
-                  </div>;
-  })}
+                  </div>
+                );
+              })
+            )}
           </div>
 
-          <div className="border-t border-slate-100 dark:border-[#222] pt-3 text-right">
+          <div style={{ borderTop: "1px solid var(--border)", paddingTop: 10, textAlign: "right" }}>
             <button
-    onClick={() => onNavigate && onNavigate("ff_calendar")}
-    className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300 transition-colors flex items-center gap-1 justify-end ml-auto cursor-pointer"
-  >
-              <span>View full calendar</span>
-              <span>→</span>
+              type="button"
+              onClick={() => onNavigate && onNavigate("ff_calendar")}
+              style={{
+                background: "none",
+                border: "none",
+                fontFamily: "JetBrains Mono",
+                fontSize: "0.65rem",
+                color: "var(--accent-light)",
+                cursor: "pointer",
+                letterSpacing: "0.04em"
+              }}
+            >
+              View full calendar →
             </button>
           </div>
-        </div>
+        </GlowCard>
       </div>
 
-      {
-    /* 8 charts layout */
-  }
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        
-        {
-    /* Chart 1 — Cumulative PnL Curve */
-  }
-        <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl space-y-4">
-          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">Cumulative PnL Curve</h3>
-          <div className="h-72 w-full text-xs">
-            {charts.cumulativePnl.length === 0 ? <div className="flex justify-center items-center h-full text-gray-400 dark:text-gray-600">No data available</div> : <ResponsiveContainer width="100%" height="100%">
+      {/* Charts Grid */}
+      <div className="grid-charts">
+        {/* Cumulative PnL Curve */}
+        <GlowCard glowColor="purple" className="chart-scanlines" style={{ padding: "22px" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+            <div className="label">Cumulative PnL Curve</div>
+            <span className="badge-purple">{currencySymbol}</span>
+          </div>
+          <div style={{ height: 260, width: "100%" }}>
+            {charts.cumulativePnl.length === 0 ? (
+              <div className="label" style={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100%", color: "var(--text-muted)" }}>
+                No data available
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={charts.cumulativePnl} margin={{ left: -10, right: 10, top: 10, bottom: 5 }}>
                   <defs>
-                    <filter id="lineGlow" x="-20%" y="-20%" width="140%" height="140%">
+                    <filter id="perfLineGlow" x="-20%" y="-20%" width="140%" height="140%">
                       <feGaussianBlur stdDeviation="4" result="blur" />
                       <feMerge>
                         <feMergeNode in="blur" />
@@ -675,38 +822,43 @@ export default function DashboardView({ showToast, onNavigate }) {
                       </feMerge>
                     </filter>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#cbd5e1" className="dark:stroke-[#2a2a2a]" />
-                  <XAxis dataKey="date" stroke="#64748b" />
-                  <YAxis stroke="#64748b" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.2} />
+                  <XAxis dataKey="date" stroke="var(--border)" tick={AXIS_TICK} />
+                  <YAxis stroke="var(--border)" tick={AXIS_TICK} />
                   <Tooltip
-                    contentStyle={{ 
-                      backgroundColor: "var(--bg-card)", 
-                      backdropFilter: "blur(12px)",
-                      WebkitBackdropFilter: "blur(12px)",
-                      borderColor: "var(--border-bright)", 
-                      borderRadius: "12px",
-                      boxShadow: "0 4px 16px rgba(0, 0, 0, 0.12)",
-                      borderWidth: "1px",
-                      padding: "8px 12px"
-                    }} 
-                    itemStyle={{ color: "#a78bfa", fontFamily: "Inter, sans-serif", fontSize: "0.78rem" }} 
-                    labelStyle={{ color: "var(--text-primary)", fontFamily: "Inter, sans-serif", fontWeight: "bold", fontSize: "0.8rem", marginBottom: "4px" }} 
-                    labelClassName="font-mono text-xs"
+                    contentStyle={CHART_TOOLTIP_STYLE}
+                    itemStyle={{ color: "var(--accent-light)" }}
+                    labelStyle={{ color: "var(--text-primary)", fontWeight: 700, marginBottom: 4 }}
                   />
-                  <ReferenceLine y={0} stroke="#ef4444" strokeDasharray="5 5" />
-                  <Line type="monotone" dataKey="pnl" name="Cum. PnL" stroke="#38bdf8" strokeWidth={3.5} dot={{ r: 4, stroke: "#38bdf8", strokeWidth: 1, fill: "var(--bg-card)" }} filter="url(#lineGlow)" />
+                  <ReferenceLine y={0} stroke="#f43f5e" strokeDasharray="5 5" opacity={0.5} />
+                  <Line
+                    type="monotone"
+                    dataKey="pnl"
+                    name="Cum. PnL"
+                    stroke="#a78bfa"
+                    strokeWidth={3.5}
+                    dot={{ r: 4, stroke: "#a78bfa", strokeWidth: 1, fill: "#0e0b18" }}
+                    filter="url(#perfLineGlow)"
+                  />
                 </LineChart>
-              </ResponsiveContainer>}
+              </ResponsiveContainer>
+            )}
           </div>
-        </div>
+        </GlowCard>
 
-        {
-    /* Chart 2 — Daily PnL Bar Chart */
-  }
-        <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl space-y-4">
-          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">Daily Net PnL</h3>
-          <div className="h-72 w-full text-xs">
-            {charts.dailyPnl.length === 0 ? <div className="flex justify-center items-center h-full text-gray-400 dark:text-gray-600">No data available</div> : <ResponsiveContainer width="100%" height="100%">
+        {/* Daily Net PnL */}
+        <GlowCard glowColor="purple" className="chart-scanlines" style={{ padding: "22px" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+            <div className="label">Daily Net PnL</div>
+            <span className="badge-green">DAILY</span>
+          </div>
+          <div style={{ height: 260, width: "100%" }}>
+            {charts.dailyPnl.length === 0 ? (
+              <div className="label" style={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100%", color: "var(--text-muted)" }}>
+                No data available
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={charts.dailyPnl} margin={{ left: -10, right: 10, top: 10, bottom: 5 }}>
                   <defs>
                     <linearGradient id="dailyGreenGlow" x1="0" y1="0" x2="0" y2="1">
@@ -714,48 +866,44 @@ export default function DashboardView({ showToast, onNavigate }) {
                       <stop offset="100%" stopColor="#059669" stopOpacity={0.4} />
                     </linearGradient>
                     <linearGradient id="dailyRedGlow" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#fb7185" stopOpacity={0.9} />
+                      <stop offset="0%" stopColor="#f43f5e" stopOpacity={0.9} />
                       <stop offset="100%" stopColor="#be123c" stopOpacity={0.4} />
                     </linearGradient>
                     <filter id="dailyBarGlow" x="-20%" y="-20%" width="140%" height="140%">
-                      <feGaussianBlur stdDeviation="4" result="blur" />
+                      <feGaussianBlur stdDeviation="3.5" result="blur" />
                       <feMerge>
                         <feMergeNode in="blur" />
                         <feMergeNode in="SourceGraphic" />
                       </feMerge>
                     </filter>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#cbd5e1" className="dark:stroke-[#2a2a2a]" />
-                  <XAxis dataKey="date" stroke="#64748b" />
-                  <YAxis stroke="#64748b" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.2} vertical={false} />
+                  <XAxis dataKey="date" stroke="var(--border)" tick={AXIS_TICK} />
+                  <YAxis stroke="var(--border)" tick={AXIS_TICK} />
                   <Tooltip
-                    contentStyle={{ 
-                      backgroundColor: "var(--bg-card)", 
-                      backdropFilter: "blur(12px)",
-                      WebkitBackdropFilter: "blur(12px)",
-                      borderColor: "var(--border-bright)", 
-                      borderRadius: "12px",
-                      boxShadow: "0 4px 16px rgba(0, 0, 0, 0.12)",
-                      borderWidth: "1px",
-                      padding: "8px 12px"
-                    }} 
-                    itemStyle={{ color: "#a78bfa", fontFamily: "Inter, sans-serif", fontSize: "0.78rem" }} 
-                    labelStyle={{ color: "var(--text-primary)", fontFamily: "Inter, sans-serif", fontWeight: "bold", fontSize: "0.8rem", marginBottom: "4px" }} 
+                    contentStyle={CHART_TOOLTIP_STYLE}
+                    cursor={{ fill: "rgba(124,58,237,0.06)" }}
+                    itemStyle={{ color: "var(--accent-light)" }}
+                    labelStyle={{ color: "var(--text-primary)", fontWeight: 700, marginBottom: 4 }}
                   />
-                  <Bar dataKey="pnl" name="Daily PnL" filter="url(#dailyBarGlow)" radius={[4, 4, 0, 0]}>
-                    {charts.dailyPnl.map((entry, index) => <Cell key={`cell-${index}`} fill={entry.pnl >= 0 ? "url(#dailyGreenGlow)" : "url(#dailyRedGlow)"} />)}
+                  <Bar dataKey="pnl" name="Daily PnL" filter="url(#dailyBarGlow)" radius={[6, 6, 0, 0]}>
+                    {charts.dailyPnl.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.pnl >= 0 ? "url(#dailyGreenGlow)" : "url(#dailyRedGlow)"} />
+                    ))}
                   </Bar>
                 </BarChart>
-              </ResponsiveContainer>}
+              </ResponsiveContainer>
+            )}
           </div>
-        </div>
+        </GlowCard>
 
-        {
-    /* Chart 3 — Win Rate by Session */
-  }
-        <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl space-y-4">
-          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">Win Rate by Session</h3>
-          <div className="h-72 w-full text-xs">
+        {/* Win Rate by Session */}
+        <GlowCard glowColor="purple" className="chart-scanlines" style={{ padding: "22px" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+            <div className="label">Win Rate by Session</div>
+            <span className="badge-purple">SESSION</span>
+          </div>
+          <div style={{ height: 260, width: "100%" }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={charts.winRateBySession} margin={{ left: -10, right: 10, top: 10, bottom: 5 }}>
                 <defs>
@@ -764,43 +912,41 @@ export default function DashboardView({ showToast, onNavigate }) {
                     <stop offset="100%" stopColor="#7c3aed" stopOpacity={0.4} />
                   </linearGradient>
                   <filter id="sessionBarGlow" x="-20%" y="-20%" width="140%" height="140%">
-                    <feGaussianBlur stdDeviation="4" result="blur" />
+                    <feGaussianBlur stdDeviation="3.5" result="blur" />
                     <feMerge>
                       <feMergeNode in="blur" />
                       <feMergeNode in="SourceGraphic" />
                     </feMerge>
                   </filter>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#cbd5e1" className="dark:stroke-[#2a2a2a]" />
-                <XAxis dataKey="session" stroke="#64748b" />
-                <YAxis stroke="#64748b" unit="%" />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.2} vertical={false} />
+                <XAxis dataKey="session" stroke="var(--border)" tick={AXIS_TICK} />
+                <YAxis stroke="var(--border)" tick={AXIS_TICK} unit="%" />
                 <Tooltip
-                  contentStyle={{ 
-                    backgroundColor: "var(--bg-card)", 
-                    backdropFilter: "blur(12px)",
-                    WebkitBackdropFilter: "blur(12px)",
-                    borderColor: "var(--border-bright)", 
-                    borderRadius: "12px",
-                    boxShadow: "0 4px 16px rgba(0, 0, 0, 0.12)",
-                    borderWidth: "1px",
-                    padding: "8px 12px"
-                  }} 
-                  itemStyle={{ color: "#a78bfa", fontFamily: "Inter, sans-serif", fontSize: "0.78rem" }} 
-                  labelStyle={{ color: "var(--text-primary)", fontFamily: "Inter, sans-serif", fontWeight: "bold", fontSize: "0.8rem", marginBottom: "4px" }} 
+                  contentStyle={CHART_TOOLTIP_STYLE}
+                  cursor={{ fill: "rgba(124,58,237,0.06)" }}
+                  itemStyle={{ color: "var(--accent-light)" }}
+                  labelStyle={{ color: "var(--text-primary)", fontWeight: 700, marginBottom: 4 }}
                 />
                 <Bar dataKey="winRate" name="Win Rate" fill="url(#sessionPurpleGlow)" filter="url(#sessionBarGlow)" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </div>
+        </GlowCard>
 
-        {
-    /* Chart 4 — PnL by Setup Type */
-  }
-        <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl space-y-4">
-          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">PnL by Setup</h3>
-          <div className="h-72 w-full text-xs">
-            {charts.pnlBySetup.length === 0 ? <div className="flex justify-center items-center h-full text-gray-400 dark:text-gray-600">No setups logged</div> : <ResponsiveContainer width="100%" height="100%">
+        {/* PnL by Setup */}
+        <GlowCard glowColor="purple" className="chart-scanlines" style={{ padding: "22px" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+            <div className="label">PnL by Setup</div>
+            <span className="badge-purple">SETUP</span>
+          </div>
+          <div style={{ height: 260, width: "100%" }}>
+            {charts.pnlBySetup.length === 0 ? (
+              <div className="label" style={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100%", color: "var(--text-muted)" }}>
+                No setups logged
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={charts.pnlBySetup} layout="vertical" margin={{ left: 30, right: 10, top: 10, bottom: 5 }}>
                   <defs>
                     <linearGradient id="setupGreenGlow" x1="0" y1="0" x2="1" y2="0">
@@ -809,125 +955,142 @@ export default function DashboardView({ showToast, onNavigate }) {
                     </linearGradient>
                     <linearGradient id="setupRedGlow" x1="0" y1="0" x2="1" y2="0">
                       <stop offset="0%" stopColor="#be123c" stopOpacity={0.4} />
-                      <stop offset="100%" stopColor="#fb7185" stopOpacity={0.9} />
+                      <stop offset="100%" stopColor="#f43f5e" stopOpacity={0.9} />
                     </linearGradient>
                     <filter id="setupBarGlow" x="-20%" y="-20%" width="140%" height="140%">
-                      <feGaussianBlur stdDeviation="4" result="blur" />
+                      <feGaussianBlur stdDeviation="3.5" result="blur" />
                       <feMerge>
                         <feMergeNode in="blur" />
                         <feMergeNode in="SourceGraphic" />
                       </feMerge>
                     </filter>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#cbd5e1" className="dark:stroke-[#2a2a2a]" />
-                  <YAxis dataKey="setup" stroke="#64748b" type="category" width={80} />
-                  <XAxis stroke="#64748b" type="number" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.2} />
+                  <YAxis dataKey="setup" stroke="var(--border)" tick={AXIS_TICK} type="category" width={80} />
+                  <XAxis stroke="var(--border)" tick={AXIS_TICK} type="number" />
                   <Tooltip
-                    contentStyle={{ 
-                      backgroundColor: "var(--bg-card)", 
-                      backdropFilter: "blur(12px)",
-                      WebkitBackdropFilter: "blur(12px)",
-                      borderColor: "var(--border-bright)", 
-                      borderRadius: "12px",
-                      boxShadow: "0 4px 16px rgba(0, 0, 0, 0.12)",
-                      borderWidth: "1px",
-                      padding: "8px 12px"
-                    }} 
-                    itemStyle={{ color: "#a78bfa", fontFamily: "Inter, sans-serif", fontSize: "0.78rem" }} 
-                    labelStyle={{ color: "var(--text-primary)", fontFamily: "Inter, sans-serif", fontWeight: "bold", fontSize: "0.8rem", marginBottom: "4px" }} 
+                    contentStyle={CHART_TOOLTIP_STYLE}
+                    cursor={{ fill: "rgba(124,58,237,0.06)" }}
+                    itemStyle={{ color: "var(--accent-light)" }}
+                    labelStyle={{ color: "var(--text-primary)", fontWeight: 700, marginBottom: 4 }}
                   />
-                  <Bar dataKey="pnl" name="Setup PnL" filter="url(#setupBarGlow)" radius={[0, 4, 4, 0]}>
-                    {charts.pnlBySetup.map((entry, index) => <Cell key={`cell-${index}`} fill={entry.pnl >= 0 ? "url(#setupGreenGlow)" : "url(#setupRedGlow)"} />)}
+                  <Bar dataKey="pnl" name="Setup PnL" filter="url(#setupBarGlow)" radius={[0, 6, 6, 0]}>
+                    {charts.pnlBySetup.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.pnl >= 0 ? "url(#setupGreenGlow)" : "url(#setupRedGlow)"} />
+                    ))}
                   </Bar>
                 </BarChart>
-              </ResponsiveContainer>}
+              </ResponsiveContainer>
+            )}
           </div>
-        </div>
+        </GlowCard>
 
-        {
-    /* Chart 5 — Most Common Mistakes */
-  }
-        <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl space-y-4">
-          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">Mistakes Breakdown</h3>
-          <div className="h-72 w-full text-xs">
-            {charts.mostCommonMistakes.length === 0 ? <div className="flex justify-center items-center h-full text-gray-400 dark:text-gray-600">Perfect track record! No mistakes logged.</div> : <ResponsiveContainer width="100%" height="100%">
+        {/* Mistakes Breakdown */}
+        <GlowCard glowColor="purple" className="chart-scanlines" style={{ padding: "22px" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+            <div className="label">Mistakes Breakdown</div>
+            <span className="badge-red">RISK</span>
+          </div>
+          <div style={{ height: 260, width: "100%" }}>
+            {charts.mostCommonMistakes.length === 0 ? (
+              <div className="label" style={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100%", color: "var(--text-muted)" }}>
+                No mistakes logged
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={charts.mostCommonMistakes} layout="vertical" margin={{ left: 40, right: 10, top: 10, bottom: 5 }}>
                   <defs>
-                    <linearGradient id="mistakeRedGlow" x1="0" y1="0" x2="1" y2="0">
+                    <linearGradient id="mistakeRedGlowPerf" x1="0" y1="0" x2="1" y2="0">
                       <stop offset="0%" stopColor="#be123c" stopOpacity={0.4} />
-                      <stop offset="100%" stopColor="#fb7185" stopOpacity={0.9} />
+                      <stop offset="100%" stopColor="#f43f5e" stopOpacity={0.9} />
                     </linearGradient>
-                    <filter id="mistakeBarGlow" x="-20%" y="-20%" width="140%" height="140%">
-                      <feGaussianBlur stdDeviation="4" result="blur" />
+                    <filter id="mistakeBarGlowPerf" x="-20%" y="-20%" width="140%" height="140%">
+                      <feGaussianBlur stdDeviation="3.5" result="blur" />
                       <feMerge>
                         <feMergeNode in="blur" />
                         <feMergeNode in="SourceGraphic" />
                       </feMerge>
                     </filter>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#cbd5e1" className="dark:stroke-[#2a2a2a]" />
-                  <YAxis dataKey="mistake" stroke="#64748b" type="category" width={100} />
-                  <XAxis stroke="#64748b" type="number" allowDecimals={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.2} />
+                  <YAxis dataKey="mistake" stroke="var(--border)" tick={AXIS_TICK} type="category" width={100} />
+                  <XAxis stroke="var(--border)" tick={AXIS_TICK} type="number" allowDecimals={false} />
                   <Tooltip
-                    contentStyle={{ 
-                      backgroundColor: "var(--bg-card)", 
-                      backdropFilter: "blur(12px)",
-                      WebkitBackdropFilter: "blur(12px)",
-                      borderColor: "var(--border-bright)", 
-                      borderRadius: "12px",
-                      boxShadow: "0 4px 16px rgba(0, 0, 0, 0.12)",
-                      borderWidth: "1px",
-                      padding: "8px 12px"
-                    }} 
-                    itemStyle={{ color: "#a78bfa", fontFamily: "Inter, sans-serif", fontSize: "0.78rem" }} 
-                    labelStyle={{ color: "var(--text-primary)", fontFamily: "Inter, sans-serif", fontWeight: "bold", fontSize: "0.8rem", marginBottom: "4px" }} 
+                    contentStyle={CHART_TOOLTIP_STYLE}
+                    cursor={{ fill: "rgba(124,58,237,0.06)" }}
+                    itemStyle={{ color: "var(--red)" }}
+                    labelStyle={{ color: "var(--text-primary)", fontWeight: 700, marginBottom: 4 }}
                   />
-                  <Bar dataKey="count" name="Frequency" fill="url(#mistakeRedGlow)" filter="url(#mistakeBarGlow)" radius={[0, 6, 6, 0]} />
+                  <Bar dataKey="count" name="Frequency" fill="url(#mistakeRedGlowPerf)" filter="url(#mistakeBarGlowPerf)" radius={[0, 6, 6, 0]} />
                 </BarChart>
-              </ResponsiveContainer>}
+              </ResponsiveContainer>
+            )}
           </div>
-        </div>
+        </GlowCard>
 
-        {
-    /* Chart 6 — Win Rate by Direction */
-  }
-        <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl space-y-4">
-          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">Directional Win Rate</h3>
-          <div className="grid grid-cols-2 gap-4 h-72 py-6">
-            {
-    /* Long Card */
-  }
-            <div className="flex flex-col items-center justify-center bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900/30 rounded-2xl p-6 text-center select-none shadow-md">
-              <Zap className="w-8 h-8 text-green-600 dark:text-green-500 mb-3" />
-              <p className="text-xs uppercase font-semibold text-[#475569] dark:text-gray-400">Buy / Long</p>
-              <h4 className="text-3xl font-black font-mono text-green-600 dark:text-green-400 mt-2">
+        {/* Directional Win Rate */}
+        <GlowCard glowColor="purple" style={{ padding: "22px" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+            <div className="label">Directional Win Rate</div>
+            <span className="badge-purple">DIRECTION</span>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, height: 260 }}>
+            <div
+              style={{
+                ...RECESSED_BOX_STYLE,
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: 20,
+                textAlign: "center"
+              }}
+            >
+              <TrendingUp size={24} color="var(--green)" style={{ marginBottom: 12 }} />
+              <div className="label" style={{ marginBottom: 8 }}>Buy / Long</div>
+              <div className="metric-num" style={{ fontSize: "2rem", color: "var(--green)" }}>
                 {charts.winRateByDirection.longWinRate}%
-              </h4>
-              <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-1.5 font-sans">Win rate on bullish entries</p>
+              </div>
+              <div style={{ fontFamily: "JetBrains Mono", fontSize: "0.62rem", color: "var(--text-secondary)", marginTop: 8 }}>
+                Win rate on bullish entries
+              </div>
             </div>
-            
-            {
-    /* Short Card */
-  }
-            <div className="flex flex-col items-center justify-center bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/30 rounded-2xl p-6 text-center select-none shadow-md">
-              <Zap className="w-8 h-8 text-red-600 dark:text-red-500 mb-3" />
-              <p className="text-xs uppercase font-semibold text-[#475569] dark:text-gray-400">Sell / Short</p>
-              <h4 className="text-3xl font-black font-mono text-red-600 dark:text-red-400 mt-2">
+
+            <div
+              style={{
+                ...RECESSED_BOX_STYLE,
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: 20,
+                textAlign: "center"
+              }}
+            >
+              <TrendingDown size={24} color="var(--red)" style={{ marginBottom: 12 }} />
+              <div className="label" style={{ marginBottom: 8 }}>Sell / Short</div>
+              <div className="metric-num" style={{ fontSize: "2rem", color: "var(--red)" }}>
                 {charts.winRateByDirection.shortWinRate}%
-              </h4>
-              <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-1.5 font-sans">Win rate on bearish entries</p>
+              </div>
+              <div style={{ fontFamily: "JetBrains Mono", fontSize: "0.62rem", color: "var(--text-secondary)", marginTop: 8 }}>
+                Win rate on bearish entries
+              </div>
             </div>
           </div>
-        </div>
+        </GlowCard>
 
-        {
-    /* Chart 8 — Outcome Distribution (Donut Chart) -- Show early before confluence table if desired */
-  }
-        <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl space-y-4">
-          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">Trade Outcomes</h3>
-          <div className="flex flex-col sm:flex-row items-center justify-around h-72 select-none">
-            {donutData.length === 0 ? <div className="text-gray-400 dark:text-gray-600 text-xs">No outcome records</div> : <>
-                <div className="h-56 w-56">
+        {/* Trade Outcomes */}
+        <GlowCard glowColor="purple" className="chart-scanlines" style={{ padding: "22px" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+            <div className="label">Trade Outcomes</div>
+            <span className="badge-purple">DISTRIBUTION</span>
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-around", minHeight: 260 }}>
+            {donutData.length === 0 ? (
+              <div className="label" style={{ color: "var(--text-muted)" }}>No outcome records</div>
+            ) : (
+              <>
+                <div style={{ height: 220, width: 220 }}>
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
                       <defs>
@@ -947,71 +1110,93 @@ export default function DashboardView({ showToast, onNavigate }) {
                         dataKey="value"
                         filter="url(#donutGlow)"
                       >
-                        {donutData.map((entry, index) => <Cell key={`cell-${index}`} fill={entry.color} />)}
+                        {donutData.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={entry.color} />
+                        ))}
                       </Pie>
                       <Tooltip
-                        contentStyle={{ 
-                          backgroundColor: "var(--bg-card)", 
-                          backdropFilter: "blur(12px)",
-                          WebkitBackdropFilter: "blur(12px)",
-                          borderColor: "var(--border-bright)", 
-                          borderRadius: "12px",
-                          boxShadow: "0 4px 16px rgba(0, 0, 0, 0.12)",
-                          borderWidth: "1px",
-                          padding: "8px 12px"
-                        }} 
-                        itemStyle={{ color: "#a78bfa", fontFamily: "Inter, sans-serif", fontSize: "0.78rem" }} 
-                        labelStyle={{ color: "var(--text-primary)", fontFamily: "Inter, sans-serif", fontWeight: "bold", fontSize: "0.8rem", marginBottom: "4px" }} 
+                        contentStyle={CHART_TOOLTIP_STYLE}
+                        itemStyle={{ color: "var(--accent-light)" }}
+                        labelStyle={{ color: "var(--text-primary)", fontWeight: 700, marginBottom: 4 }}
                       />
                     </PieChart>
                   </ResponsiveContainer>
                 </div>
 
-                <div className="flex flex-col gap-3 font-mono text-xs w-full sm:w-auto px-6">
+                <div style={{ display: "flex", flexDirection: "column", gap: 10, minWidth: 180, fontFamily: "JetBrains Mono", fontSize: "0.72rem" }}>
                   {charts.outcomeDistribution.map((item) => {
-    const color = DONUT_COLORS[item.outcome] || "#404040";
-    return <div key={item.outcome} className="flex items-center justify-between gap-6 py-0.5 border-b border-slate-100 dark:border-[#222]">
-                        <div className="flex items-center gap-2">
-                          <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: color }} />
-                          <span className="font-semibold text-[#475569] dark:text-gray-300">{item.outcome}</span>
+                    const color = DONUT_COLORS[item.outcome] || "#524b6b";
+                    return (
+                      <div
+                        key={item.outcome}
+                        style={{
+                          ...RECESSED_BOX_STYLE,
+                          padding: "8px 12px",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 20
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <span style={{ width: 8, height: 8, borderRadius: "50%", backgroundColor: color, flexShrink: 0 }} />
+                          <span style={{ color: "var(--text-secondary)", fontWeight: 600 }}>{item.outcome}</span>
                         </div>
-                        <div className="text-[#0f172a] dark:text-white font-bold text-right font-mono">
-                          {item.count} <span className="text-gray-400 dark:text-gray-500 font-normal">({item.percentage}%)</span>
+                        <div style={{ color: "var(--text-primary)", fontWeight: 700 }}>
+                          {item.count}{" "}
+                          <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>({item.percentage}%)</span>
                         </div>
-                      </div>;
-  })}
+                      </div>
+                    );
+                  })}
                 </div>
-              </>}
+              </>
+            )}
           </div>
-        </div>
+        </GlowCard>
 
-        {
-    /* Chart 7 — Confluences Performance (Inline Table) */
-  }
-        <div className="bg-white dark:bg-[#0e0b18]/65 border border-[#e2e8f0] dark:border-violet-500/15 rounded-2xl p-5 shadow-xl space-y-4">
-          <h3 className="text-sm font-bold text-[#0f172a] dark:text-white tracking-wide">Confluences Performance</h3>
-          <div className="overflow-y-auto h-72 pr-1 border border-[#e2e8f0] dark:border-[#222] rounded-xl bg-slate-50/50 dark:bg-[#121212]/50">
-            <table className="w-full text-xs font-sans text-left">
+        {/* Confluences Performance */}
+        <GlowCard glowColor="purple" style={{ padding: "22px" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+            <div className="label">Confluences Performance</div>
+            <span className="badge-purple">EDGES</span>
+          </div>
+          <div style={{ ...RECESSED_BOX_STYLE, overflowY: "auto", height: 260, padding: "4px 10px" }}>
+            <table style={{ width: "100%", fontSize: "0.75rem", textAlign: "left", borderCollapse: "collapse" }}>
               <thead>
-                <tr className="bg-slate-100 dark:bg-[#121212] border-b border-[#e2e8f0] dark:border-[#222] text-[#475569] dark:text-gray-400 font-semibold uppercase tracking-wider">
-                  <th className="py-2.5 px-3">Confluence</th>
-                  <th className="py-2.5 px-3 text-center">Frequency</th>
-                  <th className="py-2.5 px-3 text-right">Win Rate</th>
+                <tr style={{ borderBottom: "1px solid var(--border)", fontFamily: "JetBrains Mono", fontSize: "0.6rem", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.1em" }}>
+                  <th style={{ padding: "10px 8px" }}>Confluence</th>
+                  <th style={{ padding: "10px 8px", textAlign: "center" }}>Frequency</th>
+                  <th style={{ padding: "10px 8px", textAlign: "right" }}>Win Rate</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-[#1e1e1e] text-[#475569] dark:text-gray-300">
-                {charts.confluencesPerformance.length === 0 ? <tr>
-                    <td colSpan={3} className="text-center py-10 text-gray-400 dark:text-gray-500">No confluences tracked</td>
-                  </tr> : charts.confluencesPerformance.map((conf) => <tr key={conf.confluence} className="hover:bg-slate-100/50 dark:hover:bg-[#222]/40">
-                      <td className="py-2 px-3 font-medium text-[#0f172a] dark:text-white">{conf.confluence}</td>
-                      <td className="py-2 px-3 text-center font-mono">{conf.count}</td>
-                      <td className="py-2 px-3 text-right font-mono font-bold text-green-600 dark:text-green-400">{conf.winRate}%</td>
-                    </tr>)}
+              <tbody>
+                {charts.confluencesPerformance.length === 0 ? (
+                  <tr>
+                    <td colSpan={3} className="label" style={{ textAlign: "center", padding: "40px 8px", color: "var(--text-muted)" }}>
+                      No confluences tracked
+                    </td>
+                  </tr>
+                ) : (
+                  charts.confluencesPerformance.map((conf) => (
+                    <tr key={conf.confluence} style={{ borderBottom: "1px solid var(--border)" }}>
+                      <td style={{ padding: "8px", fontFamily: "Inter", fontWeight: 600, color: "var(--text-primary)" }}>
+                        {conf.confluence}
+                      </td>
+                      <td style={{ padding: "8px", textAlign: "center", fontFamily: "JetBrains Mono", color: "var(--text-secondary)" }}>
+                        {conf.count}
+                      </td>
+                      <td style={{ padding: "8px", textAlign: "right", fontFamily: "JetBrains Mono", fontWeight: 700, color: "var(--green)" }}>
+                        {conf.winRate}%
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
-        </div>
-
+        </GlowCard>
       </div>
-    </div>;
+    </div>
+  );
 }

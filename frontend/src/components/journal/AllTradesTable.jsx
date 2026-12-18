@@ -479,8 +479,8 @@ export default function AllTradesTable({ trades, onEdit, onDelete, onClearAll, o
   }
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center py-2 gap-4">
         <div className="flex items-center gap-3">
-          <span className="text-sm text-slate-500 dark:text-gray-400 font-medium">Total Filtered:</span>
-          <span className="bg-blue-500/10 border border-blue-500/20 font-mono text-blue-600 dark:text-blue-400 text-xs px-2.5 py-1 rounded-lg font-bold">
+          <span className="label">Total Filtered:</span>
+          <span className="badge-purple">
             {filteredTrades.length} {filteredTrades.length === 1 ? "Trade" : "Trades"} Listed
           </span>
         </div>

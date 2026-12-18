@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { getProfile, getRules, preTradeCheck } from '../api/client'
 import { CheckCircle, AlertTriangle, ShieldCheck, ShieldX, Brain, Lock, Unlock, ClipboardCheck } from 'lucide-react'
 import { GlowCard } from '../components/GlowCard'
+import { useWorkspaceGlow } from '../hooks/useWorkspaceGlow'
 import AddTradeForm from '../components/journal/AddTradeForm'
 import { authFetch } from '../components/journal/utils/authFetch'
 import { ToastNotification } from '../components/journal/Toast'
@@ -18,6 +19,8 @@ export default function TradeLogger() {
   const [gateCleared, setGateCleared] = useState(false)
   const [gateResult, setGateResult] = useState(null)
   const [gateLoading, setGateLoading] = useState(false)
+
+  useWorkspaceGlow(gateCleared)
   const [preForm, setPreForm] = useState({
     emotion: 'Calm',
     confidence: 7,

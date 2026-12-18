@@ -3,6 +3,7 @@ import { getDashboardStats, getTrades } from '../api/client'
 import { LineChart, Line, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, Cell, CartesianGrid, ReferenceLine } from 'recharts'
 import { TrendingUp, TrendingDown, Zap, BarChart2 } from 'lucide-react'
 import { GlowCard } from '../components/GlowCard'
+import { useWorkspaceGlow } from '../hooks/useWorkspaceGlow'
 import { DisciplineGauge } from '../components/DisciplineGauge'
 import DashboardView from '../components/journal/DashboardView'
 import { ToastNotification } from '../components/journal/Toast'
@@ -71,6 +72,8 @@ export default function Dashboard({ onOpenJournal }) {
   const [loading, setLoading] = useState(true)
   const [toastMessage, setToastMessage] = useState(null)
   const [toastType, setToastType] = useState('error')
+
+  useWorkspaceGlow(activeTab)
 
   const showToast = useCallback((message, type = 'error') => {
     setToastMessage(message)

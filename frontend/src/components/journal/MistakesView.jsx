@@ -8,16 +8,31 @@ import {
   Tooltip
 } from "recharts";
 import { AlertOctagon, ShieldAlert, TrendingUp, Award, Ban, DollarSign } from "lucide-react";
+import { GlowCard } from "../GlowCard";
 
-const TOOLTIP_STYLE = {
+const CHART_TOOLTIP_STYLE = {
   backgroundColor: "var(--bg-card)",
   backdropFilter: "blur(12px)",
   WebkitBackdropFilter: "blur(12px)",
   borderColor: "var(--border-bright)",
-  borderRadius: "12px",
-  boxShadow: "0 4px 16px rgba(0, 0, 0, 0.12)",
+  borderRadius: "10px",
+  boxShadow: "0 4px 24px rgba(124,58,237,0.15)",
   borderWidth: "1px",
-  padding: "8px 12px"
+  padding: "10px 14px",
+  fontFamily: "JetBrains Mono, monospace",
+  fontSize: "0.7rem"
+};
+
+const AXIS_TICK = {
+  fill: "var(--text-secondary)",
+  fontSize: 10,
+  fontFamily: "JetBrains Mono, monospace"
+};
+
+const RECESSED_BOX_STYLE = {
+  background: "var(--bg-base)",
+  border: "1px solid var(--border)",
+  borderRadius: 10
 };
 
 function getTradeMistakes(trade) {
@@ -84,111 +99,101 @@ export default function MistakesView({ trades = [] }) {
     (b.date || "").localeCompare(a.date || "")
   );
 
+  const kpis = [
+    {
+      label: "Mistake Trades",
+      value: tradesWithMistakes.length,
+      sub: `${mistakeRate}% of ${trades.length} total trades`,
+      color: "var(--amber)",
+      icon: AlertOctagon
+    },
+    {
+      label: "Cost of Mistakes",
+      value: costOfMistakes > 0 ? `-${summarySymbol}${costOfMistakes.toFixed(2)}` : `${summarySymbol}0.00`,
+      sub: "Realized losses on mistake trades",
+      color: "var(--red)",
+      icon: ShieldAlert
+    },
+    {
+      label: "Mistake Avg Net PnL",
+      value: avgMistakePnl === null ? "—" : formatSignedMoney(avgMistakePnl, summarySymbol),
+      sub: "Average net PnL with mistakes",
+      color:
+        avgMistakePnl === null
+          ? "var(--text-muted)"
+          : avgMistakePnl >= 0
+          ? "var(--green)"
+          : "var(--red)",
+      icon: TrendingUp
+    },
+    {
+      label: "Clean Avg Net PnL",
+      value: avgCleanPnl === null ? "—" : formatSignedMoney(avgCleanPnl, summarySymbol),
+      sub: "Average net PnL without mistakes",
+      color:
+        avgCleanPnl === null
+          ? "var(--text-muted)"
+          : avgCleanPnl >= 0
+          ? "var(--green)"
+          : "var(--red)",
+      icon: Award
+    }
+  ];
+
   return (
-    <div className="space-y-6 pb-10 text-slate-800 dark:text-white animate-fade-in">
+    <div style={{ display: "flex", flexDirection: "column", gap: 16, paddingBottom: 40 }} className="animate-fade-in">
       {/* Header */}
-      <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 p-6 rounded-2xl shadow-md dark:shadow-lg">
-        <h2 className="text-xl font-bold text-slate-800 dark:text-white">Mistakes Log</h2>
-        <p className="text-xs text-slate-500 dark:text-gray-400 italic mt-1">
+      <GlowCard size="sm" glowColor="purple" style={{ padding: "20px 24px", minHeight: "auto" }}>
+        <h2 style={{ fontFamily: "'Instrument Serif', Georgia, serif", fontSize: "1.85rem", fontWeight: 500, color: "var(--text-primary)", margin: 0 }}>
+          Mistakes Log
+        </h2>
+        <p style={{ fontFamily: "JetBrains Mono", fontSize: "0.65rem", color: "var(--text-secondary)", marginTop: 4, letterSpacing: "0.04em" }}>
           Track behavioral mistakes, their financial cost, and clean-execution edge.
         </p>
-      </div>
+      </GlowCard>
 
       {/* Row 1: 4 Mistake KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 rounded-2xl p-5 shadow-md dark:shadow-lg flex flex-col justify-between">
-          <div className="flex justify-between items-center text-slate-500 dark:text-gray-400 text-xs font-bold uppercase tracking-wider mb-2">
-            <span>Mistake Trades</span>
-            <AlertOctagon className="w-5 h-5 text-orange-500" />
-          </div>
-          <div>
-            <div className="text-xl lg:text-3xl font-black font-mono tracking-tight text-slate-800 dark:text-white">
-              {tradesWithMistakes.length}
-            </div>
-            <p className="text-[10px] text-slate-400 dark:text-gray-500 mt-1">
-              {mistakeRate}% of {trades.length} total trades
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 rounded-2xl p-5 shadow-md dark:shadow-lg flex flex-col justify-between">
-          <div className="flex justify-between items-center text-slate-500 dark:text-gray-400 text-xs font-bold uppercase tracking-wider mb-2">
-            <span>Cost of Mistakes</span>
-            <ShieldAlert className="w-5 h-5 text-red-500" />
-          </div>
-          <div>
-            <div className="text-xl lg:text-3xl font-black font-mono tracking-tight text-red-600 dark:text-red-500">
-              {costOfMistakes > 0 ? `-${summarySymbol}${costOfMistakes.toFixed(2)}` : `${summarySymbol}0.00`}
-            </div>
-            <p className="text-[10px] text-slate-400 dark:text-gray-500 mt-1">
-              Realized losses on mistake-tagged trades
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 rounded-2xl p-5 shadow-md dark:shadow-lg flex flex-col justify-between">
-          <div className="flex justify-between items-center text-slate-500 dark:text-gray-400 text-xs font-bold uppercase tracking-wider mb-2">
-            <span>Mistake Avg Net PnL</span>
-            <TrendingUp className="w-5 h-5 text-yellow-500" />
-          </div>
-          <div>
-            <div
-              className={`text-xl lg:text-3xl font-black font-mono tracking-tight ${
-                avgMistakePnl === null
-                  ? "text-slate-400 dark:text-gray-500"
-                  : avgMistakePnl >= 0
-                  ? "text-green-600 dark:text-green-400"
-                  : "text-red-600 dark:text-red-400"
-              }`}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {kpis.map(({ label, value, sub, color, icon }) => {
+          const Icon = icon;
+          return (
+            <GlowCard
+              key={label}
+              size="sm"
+              glowColor="purple"
+              style={{ padding: "20px 22px", display: "flex", flexDirection: "column", justifyContent: "space-between" }}
             >
-              {avgMistakePnl === null ? "—" : formatSignedMoney(avgMistakePnl, summarySymbol)}
-            </div>
-            <p className="text-[10px] text-slate-400 dark:text-gray-500 mt-1">
-              Average net PnL when a mistake is tagged
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 rounded-2xl p-5 shadow-md dark:shadow-lg flex flex-col justify-between">
-          <div className="flex justify-between items-center text-slate-500 dark:text-gray-400 text-xs font-bold uppercase tracking-wider mb-2">
-            <span>Clean Avg Net PnL</span>
-            <Award className="w-5 h-5 text-emerald-500" />
-          </div>
-          <div>
-            <div
-              className={`text-xl lg:text-3xl font-black font-mono tracking-tight ${
-                avgCleanPnl === null
-                  ? "text-slate-400 dark:text-gray-500"
-                  : avgCleanPnl >= 0
-                  ? "text-green-600 dark:text-green-400"
-                  : "text-red-600 dark:text-red-400"
-              }`}
-            >
-              {avgCleanPnl === null ? "—" : formatSignedMoney(avgCleanPnl, summarySymbol)}
-            </div>
-            <p className="text-[10px] text-slate-400 dark:text-gray-500 mt-1">
-              Average net PnL on mistake-free trades
-            </p>
-          </div>
-        </div>
+              <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 10 }}>
+                <div className="label">{label}</div>
+                <Icon size={14} color={color} />
+              </div>
+              <div>
+                <div className="metric-num" style={{ fontSize: "1.8rem", lineHeight: 1, color }}>
+                  {value}
+                </div>
+                <div style={{ fontFamily: "JetBrains Mono", fontSize: "0.65rem", color: "var(--text-secondary)", marginTop: 6 }}>
+                  {sub}
+                </div>
+              </div>
+            </GlowCard>
+          );
+        })}
       </div>
 
       {/* Row 2: Mistake Frequency & Cost by Mistake */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 p-5 rounded-2xl shadow-md dark:shadow-xl space-y-4">
-          <div>
-            <h3 className="text-sm font-bold text-slate-800 dark:text-white tracking-wide uppercase font-mono flex items-center gap-2">
-              <Ban className="w-4 h-4 text-rose-400" />
+      <div className="grid-charts">
+        <GlowCard glowColor="purple" className="chart-scanlines" style={{ padding: "22px" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
+            <div className="label" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <Ban size={12} color="var(--red)" />
               <span>Mistake Frequency</span>
-            </h3>
-            <p className="text-[10px] text-slate-400 dark:text-gray-500 mt-1">
-              Occurrences per behavioral mistake
-            </p>
+            </div>
+            <span className="badge-red">COUNT</span>
           </div>
-          <div className="h-64 w-full">
+          <div style={{ height: 240, width: "100%" }}>
             {frequencyData.length === 0 ? (
-              <div className="text-xs text-center text-slate-400 dark:text-gray-600 font-mono py-24">
-                No mistakes logged yet.
+              <div className="label" style={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100%", color: "var(--text-muted)" }}>
+                No mistakes logged yet
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
@@ -196,7 +201,7 @@ export default function MistakesView({ trades = [] }) {
                   <defs>
                     <linearGradient id="mistakeRedGlow" x1="0" y1="0" x2="1" y2="0">
                       <stop offset="0%" stopColor="#be123c" stopOpacity={0.4} />
-                      <stop offset="100%" stopColor="#fb7185" stopOpacity={0.9} />
+                      <stop offset="100%" stopColor="#f43f5e" stopOpacity={0.9} />
                     </linearGradient>
                     <filter id="mistakeBarGlow" x="-20%" y="-20%" width="140%" height="140%">
                       <feGaussianBlur stdDeviation="3.5" result="blur" />
@@ -206,98 +211,74 @@ export default function MistakesView({ trades = [] }) {
                       </feMerge>
                     </filter>
                   </defs>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke="currentColor"
-                    className="stroke-slate-100 dark:stroke-[#222]"
-                  />
-                  <XAxis
-                    type="number"
-                    allowDecimals={false}
-                    stroke="currentColor"
-                    className="text-slate-400 dark:text-gray-500"
-                    fontSize={10}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    dataKey="mistake"
-                    type="category"
-                    width={110}
-                    stroke="currentColor"
-                    className="text-slate-500 dark:text-gray-400"
-                    fontSize={10}
-                    tickLine={false}
-                  />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.2} />
+                  <XAxis type="number" allowDecimals={false} stroke="var(--border)" tick={AXIS_TICK} />
+                  <YAxis dataKey="mistake" type="category" width={110} stroke="var(--border)" tick={AXIS_TICK} />
                   <Tooltip
-                    contentStyle={TOOLTIP_STYLE}
-                    itemStyle={{ color: "#a78bfa", fontFamily: "Inter, sans-serif", fontSize: "0.78rem" }}
-                    labelStyle={{
-                      color: "var(--text-primary)",
-                      fontFamily: "Inter, sans-serif",
-                      fontWeight: "bold",
-                      fontSize: "0.8rem",
-                      marginBottom: "4px"
-                    }}
+                    contentStyle={CHART_TOOLTIP_STYLE}
+                    cursor={{ fill: "rgba(124,58,237,0.06)" }}
+                    itemStyle={{ color: "var(--red)" }}
+                    labelStyle={{ color: "var(--text-primary)", fontWeight: 700, marginBottom: 4 }}
                   />
                   <Bar
                     dataKey="count"
                     name="Count"
                     fill="url(#mistakeRedGlow)"
                     filter="url(#mistakeBarGlow)"
-                    radius={[0, 4, 4, 0]}
+                    radius={[0, 6, 6, 0]}
                     barSize={14}
                   />
                 </BarChart>
               </ResponsiveContainer>
             )}
           </div>
-        </div>
+        </GlowCard>
 
-        <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 p-5 rounded-2xl shadow-md dark:shadow-xl space-y-4">
-          <div>
-            <h3 className="text-sm font-bold text-slate-800 dark:text-white tracking-wide uppercase font-mono flex items-center gap-2">
-              <DollarSign className="w-4 h-4 text-red-400" />
+        <GlowCard glowColor="purple" style={{ padding: "22px" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
+            <div className="label" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <DollarSign size={12} color="var(--red)" />
               <span>Cost by Mistake</span>
-            </h3>
-            <p className="text-[10px] text-slate-400 dark:text-gray-500 mt-1">
-              Ranked by net PnL impact
-            </p>
+            </div>
+            <span className="badge-purple">IMPACT</span>
           </div>
-          <div className="overflow-y-auto max-h-64 pr-1 border border-slate-200 dark:border-[#222] rounded-xl bg-slate-50/50 dark:bg-[#121212]/50">
-            <table className="w-full text-xs text-left">
+          <div style={{ ...RECESSED_BOX_STYLE, overflowY: "auto", maxHeight: 240, padding: "4px 10px" }}>
+            <table style={{ width: "100%", fontSize: "0.75rem", textAlign: "left", borderCollapse: "collapse" }}>
               <thead>
-                <tr className="bg-slate-100 dark:bg-[#121212] border-b border-slate-200 dark:border-[#222] text-slate-500 dark:text-gray-400 font-semibold uppercase tracking-wider">
-                  <th className="py-2.5 px-3">Mistake</th>
-                  <th className="py-2.5 px-3 text-center">Count</th>
-                  <th className="py-2.5 px-3 text-center">Win Rate</th>
-                  <th className="py-2.5 px-3 text-right">Net PnL</th>
+                <tr style={{ borderBottom: "1px solid var(--border)", fontFamily: "JetBrains Mono", fontSize: "0.6rem", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.1em" }}>
+                  <th style={{ padding: "10px 8px" }}>Mistake</th>
+                  <th style={{ padding: "10px 8px", textAlign: "center" }}>Count</th>
+                  <th style={{ padding: "10px 8px", textAlign: "center" }}>Win Rate</th>
+                  <th style={{ padding: "10px 8px", textAlign: "right" }}>Net PnL</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-[#1e1e1e] font-mono">
+              <tbody>
                 {costByMistake.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="text-center py-12 text-slate-400 dark:text-gray-500 font-sans">
-                      No mistakes recorded.
+                    <td colSpan={4} className="label" style={{ textAlign: "center", padding: "40px 8px", color: "var(--text-muted)" }}>
+                      No mistakes recorded
                     </td>
                   </tr>
                 ) : (
                   costByMistake.map((row) => (
-                    <tr key={row.mistake} className="hover:bg-slate-100/50 dark:hover:bg-[#222]/40">
-                      <td className="py-2.5 px-3 font-sans font-semibold text-slate-800 dark:text-white">
+                    <tr key={row.mistake} style={{ borderBottom: "1px solid var(--border)" }}>
+                      <td style={{ padding: "9px 8px", fontFamily: "Inter", fontWeight: 600, color: "var(--text-primary)" }}>
                         {row.mistake}
                       </td>
-                      <td className="py-2.5 px-3 text-center text-slate-600 dark:text-gray-300">
+                      <td style={{ padding: "9px 8px", textAlign: "center", fontFamily: "JetBrains Mono", color: "var(--text-secondary)" }}>
                         {row.count}
                       </td>
-                      <td className="py-2.5 px-3 text-center text-slate-600 dark:text-gray-300">
+                      <td style={{ padding: "9px 8px", textAlign: "center", fontFamily: "JetBrains Mono", color: "var(--text-secondary)" }}>
                         {row.winRate}%
                       </td>
                       <td
-                        className={`py-2.5 px-3 text-right font-bold ${
-                          row.netPnl >= 0
-                            ? "text-green-600 dark:text-green-400"
-                            : "text-red-600 dark:text-red-400"
-                        }`}
+                        style={{
+                          padding: "9px 8px",
+                          textAlign: "right",
+                          fontFamily: "JetBrains Mono",
+                          fontWeight: 700,
+                          color: row.netPnl >= 0 ? "var(--green)" : "var(--red)"
+                        }}
                       >
                         {formatSignedMoney(row.netPnl, summarySymbol)}
                       </td>
@@ -307,41 +288,32 @@ export default function MistakesView({ trades = [] }) {
               </tbody>
             </table>
           </div>
-        </div>
+        </GlowCard>
       </div>
 
       {/* Row 3: Mistake Trades Log */}
-      <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 p-5 rounded-2xl shadow-md dark:shadow-xl space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-sm font-bold text-slate-800 dark:text-white tracking-wide uppercase font-mono">
-              Mistake Trades
-            </h3>
-            <p className="text-[10px] text-slate-400 dark:text-gray-500 mt-1">
-              Trades tagged with one or more behavioral mistakes
-            </p>
-          </div>
-          <span className="text-[10px] font-mono text-slate-400 dark:text-gray-500">
-            {sortedMistakeTrades.length} entries
-          </span>
+      <GlowCard glowColor="purple" style={{ padding: "22px" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
+          <div className="label">Mistake Trades</div>
+          <span className="badge-purple">{sortedMistakeTrades.length} ENTRIES</span>
         </div>
 
-        <div className="overflow-x-auto border border-slate-200 dark:border-[#222] rounded-xl bg-slate-50/50 dark:bg-[#121212]/50">
-          <table className="w-full text-xs text-left">
+        <div style={{ ...RECESSED_BOX_STYLE, overflowX: "auto", padding: "4px 10px" }}>
+          <table style={{ width: "100%", fontSize: "0.75rem", textAlign: "left", borderCollapse: "collapse" }}>
             <thead>
-              <tr className="bg-slate-100 dark:bg-[#121212] border-b border-slate-200 dark:border-[#222] text-slate-500 dark:text-gray-400 font-semibold uppercase tracking-wider">
-                <th className="py-2.5 px-3">Date</th>
-                <th className="py-2.5 px-3">Pair</th>
-                <th className="py-2.5 px-3">Mistakes</th>
-                <th className="py-2.5 px-3">Setup</th>
-                <th className="py-2.5 px-3 text-right">Net PnL</th>
+              <tr style={{ borderBottom: "1px solid var(--border)", fontFamily: "JetBrains Mono", fontSize: "0.6rem", color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.1em" }}>
+                <th style={{ padding: "10px 8px" }}>Date</th>
+                <th style={{ padding: "10px 8px" }}>Pair</th>
+                <th style={{ padding: "10px 8px" }}>Mistakes</th>
+                <th style={{ padding: "10px 8px" }}>Setup</th>
+                <th style={{ padding: "10px 8px", textAlign: "right" }}>Net PnL</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-[#1e1e1e]">
+            <tbody>
               {sortedMistakeTrades.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="text-center py-10 text-slate-400 dark:text-gray-500 font-mono">
-                    No trades with logged mistakes.
+                  <td colSpan={5} className="label" style={{ textAlign: "center", padding: "36px 8px", color: "var(--text-muted)" }}>
+                    No trades with logged mistakes
                   </td>
                 </tr>
               ) : (
@@ -350,34 +322,34 @@ export default function MistakesView({ trades = [] }) {
                   const net = trade.net_pnl_usd || 0;
                   const sym = getCurrencySymbol(trade.market);
                   return (
-                    <tr key={trade.id} className="hover:bg-slate-100/50 dark:hover:bg-[#222]/40">
-                      <td className="py-2.5 px-3 font-mono text-slate-500 dark:text-gray-400 whitespace-nowrap">
+                    <tr key={trade.id} style={{ borderBottom: "1px solid var(--border)" }}>
+                      <td style={{ padding: "9px 8px", fontFamily: "JetBrains Mono", color: "var(--text-secondary)", whiteSpace: "nowrap" }}>
                         {trade.date}
                       </td>
-                      <td className="py-2.5 px-3 font-bold text-slate-800 dark:text-white whitespace-nowrap">
+                      <td style={{ padding: "9px 8px", fontFamily: "Inter", fontWeight: 700, color: "var(--text-primary)", whiteSpace: "nowrap" }}>
                         {trade.pair_instrument}
                       </td>
-                      <td className="py-2.5 px-3">
-                        <div className="flex flex-wrap gap-1">
+                      <td style={{ padding: "9px 8px" }}>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
                           {mistakes.map((m) => (
-                            <span
-                              key={m}
-                              className="bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20 px-2 py-0.5 rounded text-[10px] font-medium"
-                            >
+                            <span key={m} className="badge-red">
                               {m}
                             </span>
                           ))}
                         </div>
                       </td>
-                      <td className="py-2.5 px-3 text-slate-500 dark:text-gray-400 whitespace-nowrap">
+                      <td style={{ padding: "9px 8px", fontFamily: "Inter", color: "var(--text-secondary)", whiteSpace: "nowrap" }}>
                         {trade.setup_type || "—"}
                       </td>
                       <td
-                        className={`py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap ${
-                          net >= 0
-                            ? "text-green-600 dark:text-green-400"
-                            : "text-red-600 dark:text-red-400"
-                        }`}
+                        style={{
+                          padding: "9px 8px",
+                          textAlign: "right",
+                          fontFamily: "JetBrains Mono",
+                          fontWeight: 700,
+                          whiteSpace: "nowrap",
+                          color: net >= 0 ? "var(--green)" : "var(--red)"
+                        }}
                       >
                         {formatSignedMoney(net, sym)}
                       </td>
@@ -388,7 +360,7 @@ export default function MistakesView({ trades = [] }) {
             </tbody>
           </table>
         </div>
-      </div>
+      </GlowCard>
     </div>
   );
 }

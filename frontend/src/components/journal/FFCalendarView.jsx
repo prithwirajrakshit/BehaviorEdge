@@ -788,69 +788,69 @@ export default function FFCalendarView({ showToast }) {
             {
       /* Card 1: High Impact Count */
     }
-            <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 rounded-2xl p-4 flex items-center justify-between shadow-md dark:shadow-lg">
-              <div className="space-y-1">
-                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-gray-400 tracking-wider font-mono">High Impact Total</span>
-                <div className="text-2xl font-black text-red-600 dark:text-red-500 font-mono">
+            <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 rounded-2xl p-5 flex items-center justify-between">
+              <div className="space-y-1.5">
+                <span className="label">High Impact Total</span>
+                <div className="metric-num text-2xl" style={{ color: "var(--red)" }}>
                   {highImpactCount}
                 </div>
-                <p className="text-[10px] text-slate-500 dark:text-gray-400 font-sans italic leading-normal inline-flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                <p className="text-[10.5px] font-mono leading-normal inline-flex items-center gap-1.5" style={{ color: "var(--text-secondary)" }}>
+                  <span className="w-1.5 h-1.5 rounded-full" style={{ background: "var(--red)" }} />
                   <span>High-impact releases this week</span>
                 </p>
               </div>
-              <div className="p-3 bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-500 rounded-xl">
-                <ShieldAlert className="w-5 h-5 bg-transparent" />
+              <div className="p-2.5 rounded-xl" style={{ background: "var(--red-glow)", color: "var(--red)" }}>
+                <ShieldAlert className="w-4 h-4 bg-transparent" />
               </div>
             </div>
 
             {
       /* Card 2: USD Events Count */
     }
-            <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 rounded-2xl p-4 flex items-center justify-between shadow-md dark:shadow-lg">
-              <div className="space-y-1">
-                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-gray-400 tracking-wider font-mono">USD Events Total</span>
-                <div className="text-2xl font-black text-blue-600 dark:text-blue-400 font-mono">
+            <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 rounded-2xl p-5 flex items-center justify-between">
+              <div className="space-y-1.5">
+                <span className="label">USD Events Total</span>
+                <div className="metric-num text-2xl" style={{ color: "var(--accent-light)" }}>
                   {usdEventsCount}
                 </div>
-                <p className="text-[10px] text-slate-500 dark:text-gray-400 font-sans italic leading-normal">USD releases scheduled</p>
+                <p className="text-[10.5px] font-mono leading-normal" style={{ color: "var(--text-secondary)" }}>USD releases scheduled</p>
               </div>
-              <div className="p-3 bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded-xl">
-                <CalendarDays className="w-5 h-5" />
+              <div className="p-2.5 rounded-xl" style={{ background: "var(--accent-dim)", color: "var(--accent-light)" }}>
+                <CalendarDays className="w-4 h-4" />
               </div>
             </div>
 
             {
       /* Card 3: Next High Impact countdown */
     }
-            <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 rounded-2xl p-4 flex items-center justify-between shadow-md dark:shadow-lg col-span-1">
-              <div className="space-y-1 w-full overflow-hidden">
-                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-gray-400 tracking-wider font-mono">Next High Impact</span>
-                <div className="text-sm font-black text-slate-800 dark:text-white font-mono leading-tight">
+            <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 rounded-2xl p-5 flex items-center justify-between col-span-1">
+              <div className="space-y-1.5 w-full overflow-hidden">
+                <span className="label">Next High Impact</span>
+                <div className="metric-num text-lg leading-tight" style={{ color: "var(--amber)" }}>
                   {nextHighImpact.countdown || "None Scheduled"}
                 </div>
-                <p className="text-[10px] text-slate-500 dark:text-gray-400 font-sans italic leading-normal truncate" title={nextHighImpact.title}>
+                <p className="text-[10.5px] font-mono leading-normal truncate" style={{ color: "var(--text-secondary)" }} title={nextHighImpact.title}>
                   {nextHighImpact.countdown ? nextHighImpact.title : "No volatile events pending"}
                 </p>
               </div>
-              <div className="p-3 bg-yellow-50 dark:bg-yellow-500/10 text-yellow-600 dark:text-yellow-500 rounded-xl shrink-0">
-                <AlertCircle className="w-5 h-5" />
+              <div className="p-2.5 rounded-xl shrink-0" style={{ background: "rgba(245, 158, 11, 0.1)", color: "var(--amber)" }}>
+                <AlertCircle className="w-4 h-4" />
               </div>
             </div>
 
             {
       /* Card 4: Total Events Count */
     }
-            <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 rounded-2xl p-4 flex items-center justify-between shadow-md dark:shadow-lg">
-              <div className="space-y-1">
-                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-gray-400 tracking-wider font-mono">Total Events Imported</span>
-                <div className="text-2xl font-black text-slate-700 dark:text-gray-300 font-mono">
+            <div className="bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 rounded-2xl p-5 flex items-center justify-between">
+              <div className="space-y-1.5">
+                <span className="label">Total Events Imported</span>
+                <div className="metric-num text-2xl" style={{ color: "var(--text-primary)" }}>
                   {dbEvents.length}
                 </div>
-                <p className="text-[10px] text-slate-500 dark:text-gray-400 font-sans italic leading-normal">Events loaded this week</p>
+                <p className="text-[10.5px] font-mono leading-normal" style={{ color: "var(--text-secondary)" }}>Events loaded this week</p>
               </div>
-              <div className="p-3 bg-slate-100 dark:bg-[#2d2d2d] text-slate-700 dark:text-gray-300 rounded-xl">
-                <CheckCircle className="w-5 h-5" />
+              <div className="p-2.5 rounded-xl" style={{ background: "var(--green-glow)", color: "var(--green)" }}>
+                <CheckCircle className="w-4 h-4" />
               </div>
             </div>
 
