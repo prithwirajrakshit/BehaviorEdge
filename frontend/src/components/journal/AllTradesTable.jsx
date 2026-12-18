@@ -895,7 +895,7 @@ export default function AllTradesTable({ trades, onEdit, onDelete, onClearAll, o
     onDragOver={handleDragOver}
     onDrop={handleDrop}
     onClick={() => document.getElementById("csvFileInput")?.click()}
-    className="border-2 border-dashed border-slate-200 dark:border-violet-500/15 hover:border-blue-500 bg-slate-50 dark:bg-[#151225]/45/30 hover:bg-slate-100 dark:hover:bg-[#222]/80 p-8 rounded-xl text-center cursor-pointer mb-6 transition-all group"
+    className="border-2 border-dashed border-slate-200 dark:border-violet-500/15 hover:border-blue-500 bg-slate-50 dark:bg-[#151225]/45 hover:bg-slate-100 dark:hover:bg-[#222]/80 p-8 rounded-xl text-center cursor-pointer mb-6 transition-all group"
   >
               <Upload className="w-10 h-10 text-slate-400 group-hover:text-blue-500 mx-auto mb-3 transition-colors" />
               <p className="text-xs font-bold text-slate-600 dark:text-gray-300">

@@ -28,6 +28,7 @@ import {
   Zap
 } from "lucide-react";
 import { calculateStreak } from "./utils/streak";
+import { PerformanceDashboardSkeleton } from "../ui/Skeleton";
 function calculateDrawdownMetrics(trades, initialBalance = 1e4) {
   const sorted = [...trades].sort((a, b) => {
     const timeA = new Date(a.date).getTime();
@@ -126,13 +127,7 @@ export default function DashboardView({ showToast, onNavigate }) {
     fetchAnalytics();
   }, [fetchAnalytics]);
   if (loading) {
-    return <div className="flex flex-col items-center justify-center py-24 space-y-4">
-        <svg className="animate-spin h-10 w-10 text-blue-500" fill="none" viewBox="0 0 24 24">
-          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-        </svg>
-        <p className="text-gray-400 text-sm font-mono tracking-wider">Syncing Metrics & Recalculating Stats...</p>
-      </div>;
+    return <PerformanceDashboardSkeleton />;
   }
   if (!summary || !charts) {
     return <p className="text-center text-gray-500 py-12">No analytics available.</p>;
@@ -500,7 +495,7 @@ export default function DashboardView({ showToast, onNavigate }) {
           </div>
 
           <div className="grid grid-cols-2 gap-4 py-1">
-            <div className="bg-slate-50 dark:bg-[#151225]/45/30 border border-slate-100 dark:border-violet-500/15/30 p-3 rounded-xl text-center">
+            <div className="bg-slate-50 dark:bg-[#151225]/45 border border-slate-100 dark:border-violet-500/15 p-3 rounded-xl text-center">
               <p className="text-[10px] uppercase tracking-wider text-[#475569] dark:text-gray-400 font-semibold">Current Streak</p>
               <h4 className="text-lg font-black font-mono mt-1 text-[#0f172a] dark:text-white">
                 {streakInfo.type === "Win" ? "\u{1F525}" : streakInfo.type === "Loss" ? "\u2744\uFE0F" : "\u2796"}{" "}
@@ -508,7 +503,7 @@ export default function DashboardView({ showToast, onNavigate }) {
               </h4>
             </div>
 
-            <div className="bg-slate-50 dark:bg-[#151225]/45/30 border border-slate-100 dark:border-violet-500/15/30 p-3 rounded-xl text-center">
+            <div className="bg-slate-50 dark:bg-[#151225]/45 border border-slate-100 dark:border-violet-500/15 p-3 rounded-xl text-center">
               <p className="text-[10px] uppercase tracking-wider text-[#475569] dark:text-gray-400 font-semibold">Consecutive Losses</p>
               <h4 className={`text-lg font-black font-mono mt-1 ${streakInfo.consecutiveLosses >= 3 ? "text-red-500 dark:text-red-400 font-black" : "text-gray-400 dark:text-gray-500"}`}>
                 {streakInfo.consecutiveLosses}
@@ -540,15 +535,15 @@ export default function DashboardView({ showToast, onNavigate }) {
           </div>
 
           <div className="grid grid-cols-3 gap-2 text-center text-xs font-mono">
-            <div className="bg-slate-50 dark:bg-[#151225]/45/20 py-2 px-1 rounded-lg">
+            <div className="bg-slate-50 dark:bg-[#151225]/45 py-2 px-1 rounded-lg">
               <span className="text-[9px] uppercase text-[#475569] dark:text-gray-500 block font-semibold">Peak Bal.</span>
               <span className="text-[#0f172a] dark:text-white font-bold block mt-0.5">{currencySymbol}{drawdownMetrics.peakBalance.toFixed(0)}</span>
             </div>
-            <div className="bg-slate-50 dark:bg-[#151225]/45/20 py-2 px-1 rounded-lg">
+            <div className="bg-slate-50 dark:bg-[#151225]/45 py-2 px-1 rounded-lg">
               <span className="text-[9px] uppercase text-[#475569] dark:text-gray-500 block font-semibold">Current DD</span>
               <span className="text-red-500 dark:text-red-400 font-bold block mt-0.5">-{currencySymbol}{drawdownMetrics.currentDrawdownUsd.toFixed(0)}</span>
             </div>
-            <div className="bg-slate-50 dark:bg-[#151225]/45/20 py-2 px-1 rounded-lg">
+            <div className="bg-slate-50 dark:bg-[#151225]/45 py-2 px-1 rounded-lg">
               <span className="text-[9px] uppercase text-[#475569] dark:text-gray-500 block font-semibold">Max DD %</span>
               <span className="text-red-500 dark:text-red-400 font-bold block mt-0.5">{drawdownMetrics.maxDrawdownPct.toFixed(1)}%</span>
             </div>

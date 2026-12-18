@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { getCalendar, getMonthlySummary } from '../api/client'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { GlowCard } from '../components/GlowCard'
+import { CalendarGridSkeleton } from '../components/ui/Skeleton'
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December']
 const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
@@ -84,9 +85,7 @@ export default function Calendar() {
         </div>
 
         {loading ? (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 300 }}>
-            <div style={{ width: 24, height: 24, border: '2px solid var(--border)', borderTop: '2px solid var(--accent)', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
-          </div>
+          <CalendarGridSkeleton />
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6 }}>
             {Array.from({ length: firstWeekday }).map((_, i) => <div key={`e${i}`} />)}

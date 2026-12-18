@@ -284,16 +284,18 @@ export default function TradeLogger() {
           )}
 
           {/* Full Journal Trade Form after Pre-Trade Gate clearance */}
-          <AddTradeForm
-            trades={journalTrades}
-            onSave={handleSaveGatedTrade}
-            onCancel={() => { setGateCleared(false); setGateResult(null) }}
-            showToast={showToast}
-            initialEmotionBefore={preForm.emotion}
-            initialRuleChecks={checkedRules}
-            skipChecklistModal={true}
-            preTradeApproved={true}
-          />
+          <div className="journal-workspace">
+            <AddTradeForm
+              trades={journalTrades}
+              onSave={handleSaveGatedTrade}
+              onCancel={() => { setGateCleared(false); setGateResult(null) }}
+              showToast={showToast}
+              initialEmotionBefore={preForm.emotion}
+              initialRuleChecks={checkedRules}
+              skipChecklistModal={true}
+              preTradeApproved={true}
+            />
+          </div>
         </>
       )}
 

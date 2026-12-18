@@ -2,6 +2,7 @@ import { authFetch } from './utils/authFetch';
 import { useState, useEffect, useCallback } from "react";
 import { Scroll, Trash2, Edit, Save, Award, Sliders, ToggleLeft, ToggleRight, CheckSquare, XCircle } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import { RulesListSkeleton } from "../ui/Skeleton";
 const CATEGORIES = [
   "Entry Rules",
   "Exit Rules",
@@ -267,7 +268,7 @@ export default function RulesView({ trades, showToast }) {
           </div>
 
           <div className="space-y-4 max-h-[360px] overflow-y-auto pr-1">
-            {loading ? <div className="text-center py-10 font-mono text-xs text-slate-450 dark:text-gray-500">Querying active parameters...</div> : rules.length > 0 ? CATEGORIES.map((cat) => {
+            {loading ? <RulesListSkeleton /> : rules.length > 0 ? CATEGORIES.map((cat) => {
     const catRules = rules.filter((r) => r.category === cat);
     if (catRules.length === 0) return null;
     return <div key={cat} className="space-y-2">

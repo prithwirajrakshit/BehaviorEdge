@@ -10,6 +10,7 @@ import {
   Lock, Eye, EyeOff, AlertCircle, BarChart2
 } from 'lucide-react'
 import { GlowCard } from '../components/GlowCard'
+import { ProfileSkeleton } from '../components/ui/Skeleton'
 
 const STYLES = ['Scalping', 'Day Trading', 'Swing Trading', 'Position Trading']
 const EXPERIENCE_LEVELS = ['Beginner', 'Intermediate', 'Advanced', 'Professional']
@@ -130,13 +131,7 @@ export default function Profile() {
   const avatarSrc = me?.avatar_url ? (me.avatar_url.startsWith('data:') || me.avatar_url.startsWith('http') ? me.avatar_url : `${API_BASE}${me.avatar_url}`) : null
   const initials = (me?.full_name || username).split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2)
 
-  if (loading) return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '60vh', flexDirection: 'column', gap: 16 }}>
-      <div style={{ width: 32, height: 32, border: '2px solid var(--border)', borderTop: '2px solid var(--accent)', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
-      <div className="label">Loading profile...</div>
-      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-    </div>
-  )
+  if (loading) return <ProfileSkeleton />
 
   return (
     <div style={{ maxWidth: '100%' }}>

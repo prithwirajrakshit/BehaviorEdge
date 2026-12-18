@@ -12,6 +12,7 @@ import {
   Upload,
   ExternalLink
 } from "lucide-react";
+import { ForexCalendarSkeleton } from "../ui/Skeleton";
 const currenciesList = ["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "NZD", "CHF"];
 const impactsList = ["High", "Medium", "Low"];
 export default function FFCalendarView({ showToast }) {
@@ -622,10 +623,7 @@ export default function FFCalendarView({ showToast }) {
       {showManualForm && renderManualForm()}
 
       {loading ? (
-        <div className="flex flex-col items-center justify-center py-20 bg-white dark:bg-[#0e0b18]/65 border border-slate-200 dark:border-violet-500/15 rounded-2xl shadow-lg space-y-4 animate-pulse">
-          <div className="w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-          <p className="text-xs text-slate-500 dark:text-gray-400 font-medium">Fetching weekly economic calendar...</p>
-        </div>
+        <ForexCalendarSkeleton />
       ) : dbEvents.length === 0 ? (
         /* LANDING INSTRUCTIONS STATE */
         <div className="max-w-4xl mx-auto">

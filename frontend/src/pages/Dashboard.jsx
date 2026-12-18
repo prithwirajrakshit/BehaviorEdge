@@ -6,6 +6,7 @@ import { GlowCard } from '../components/GlowCard'
 import { DisciplineGauge } from '../components/DisciplineGauge'
 import DashboardView from '../components/journal/DashboardView'
 import { ToastNotification } from '../components/journal/Toast'
+import { BehaviorDashboardSkeleton } from '../components/ui/Skeleton'
 
 function MetricCard({ label, value, sub, color, icon: Icon, delay, glow }) {
   return (
@@ -88,13 +89,6 @@ export default function Dashboard({ onOpenJournal }) {
     load()
   }, [])
 
-  if (activeTab === 'behavior' && loading) return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '60vh', flexDirection: 'column', gap: 16 }}>
-      <div style={{ width: 32, height: 32, border: '2px solid var(--border)', borderTop: '2px solid var(--accent)', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
-      <div className="label">Loading dashboard...</div>
-    </div>
-  )
-
   const scoreColor = !stats ? 'accent' : stats.discipline_score >= 70 ? 'green' : stats.discipline_score >= 40 ? 'amber' : 'red'
   const pnlColor = !stats || stats.net_pnl >= 0 ? 'green' : 'red'
   const todayColor = !stats || stats.today_pnl >= 0 ? 'green' : 'red'
@@ -147,7 +141,11 @@ export default function Dashboard({ onOpenJournal }) {
       </div>
 
       {activeTab === 'performance' ? (
-        <DashboardView showToast={showToast} onNavigate={(subPage) => onOpenJournal?.(subPage)} />
+        <div className="journal-workspace">
+          <DashboardView showToast={showToast} onNavigate={(subPage) => onOpenJournal?.(subPage)} />
+        </div>
+      ) : loading ? (
+        <BehaviorDashboardSkeleton />
       ) : !stats ? (
         <div className="label" style={{ padding: 40 }}>No data yet — log your first trade.</div>
       ) : (
