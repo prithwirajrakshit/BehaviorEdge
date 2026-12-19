@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
-import { LayoutDashboard, TrendingUp, Bot, Calendar, LogOut, User, BookOpen, X, MoreVertical } from 'lucide-react'
-import { getMe, API_BASE } from '../api/client'
+import { LayoutDashboard, TrendingUp, Bot, Calendar, LogOut, User, BookOpen, X, MoreVertical, Pencil, Check } from 'lucide-react'
+import { getMe, updateMe, API_BASE } from '../api/client'
 
 const navItems = [
   { id: 'dashboard', label: 'Dashboard',    icon: LayoutDashboard },
@@ -12,19 +12,64 @@ const navItems = [
 ]
 
 export default function Sidebar({ page, setPage, onLogout, isOpen, onClose, isCollapsed, onToggleCollapse }) {
-  const username = localStorage.getItem('username') || 'Trader'
   const isDark = true;
+  const [username, setUsername] = useState(() => localStorage.getItem('username') || 'Trader')
   const [avatarUrl, setAvatarUrl] = useState(null)
+  const [editingName, setEditingName] = useState(false)
+  const [draftName, setDraftName] = useState('')
+  const [savingName, setSavingName] = useState(false)
+  const [nameError, setNameError] = useState('')
 
   useEffect(() => {
     getMe().then(res => {
-      if (res.data && res.data.avatar_url) {
-        setAvatarUrl(res.data.avatar_url)
-      } else {
-        setAvatarUrl(null)
+      if (res.data?.username) {
+        setUsername(res.data.username)
+        localStorage.setItem('username', res.data.username)
       }
+      setAvatarUrl(res.data?.avatar_url || null)
     }).catch(() => {})
   }, [page])
+
+  useEffect(() => {
+    const onProfileUpdated = (e) => {
+      if (e.detail?.username) setUsername(e.detail.username)
+      if (e.detail && 'avatar_url' in e.detail) setAvatarUrl(e.detail.avatar_url || null)
+    }
+    window.addEventListener('profile-updated', onProfileUpdated)
+    return () => window.removeEventListener('profile-updated', onProfileUpdated)
+  }, [])
+
+  const startEditingName = () => {
+    setDraftName(username)
+    setNameError('')
+    setEditingName(true)
+  }
+
+  const saveEditedName = async () => {
+    const trimmed = draftName.trim()
+    if (!trimmed) {
+      setNameError('Name cannot be empty')
+      return
+    }
+    if (trimmed === username) {
+      setEditingName(false)
+      return
+    }
+    setSavingName(true)
+    setNameError('')
+    try {
+      const res = await updateMe({ username: trimmed })
+      const updated = res.data?.username || trimmed
+      setUsername(updated)
+      localStorage.setItem('username', updated)
+      window.dispatchEvent(new CustomEvent('profile-updated', { detail: res.data }))
+      setEditingName(false)
+    } catch (err) {
+      setNameError(err.response?.data?.detail || 'Failed to update name')
+    } finally {
+      setSavingName(false)
+    }
+  }
 
   return (
     <div className={`sidebar-container ${isOpen ? 'open' : ''} ${isCollapsed ? 'collapsed' : ''}`}>
@@ -114,9 +159,67 @@ export default function Sidebar({ page, setPage, onLogout, isOpen, onClose, isCo
               {username[0].toUpperCase()}
             </div>
           )}
-          <div style={{ fontFamily: 'Inter', fontSize: '0.85rem', color: 'var(--text-primary)', fontWeight: 600 }}>{username}</div>
-          <div style={{ marginLeft: 'auto', width: 7, height: 7, borderRadius: '50%', background: 'var(--green)' }} title="Signed in" />
+          {editingName ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, flex: 1, minWidth: 0 }}>
+              <input
+                value={draftName}
+                onChange={(e) => setDraftName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') saveEditedName()
+                  if (e.key === 'Escape') { setEditingName(false); setNameError('') }
+                }}
+                disabled={savingName}
+                autoFocus
+                maxLength={150}
+                style={{
+                  width: '100%', minWidth: 0, padding: '4px 8px', borderRadius: 6,
+                  background: 'var(--bg-base)', border: '1px solid var(--accent)',
+                  color: 'var(--text-primary)', fontFamily: 'Inter', fontSize: '0.8rem', outline: 'none',
+                }}
+              />
+              <button
+                type="button"
+                onClick={saveEditedName}
+                disabled={savingName}
+                aria-label="Save name"
+                style={{ background: 'none', border: 'none', color: 'var(--green)', cursor: 'pointer', padding: 2, flexShrink: 0 }}
+              >
+                <Check size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={() => { setEditingName(false); setNameError('') }}
+                disabled={savingName}
+                aria-label="Cancel edit"
+                style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2, flexShrink: 0 }}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={startEditingName}
+                title="Click to edit name"
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 6, minWidth: 0,
+                  background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left',
+                  fontFamily: 'Inter', fontSize: '0.85rem', color: 'var(--text-primary)', fontWeight: 600,
+                }}
+              >
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{username}</span>
+                <Pencil size={11} color="var(--text-muted)" style={{ flexShrink: 0 }} />
+              </button>
+              <div style={{ marginLeft: 'auto', width: 7, height: 7, borderRadius: '50%', background: 'var(--green)', flexShrink: 0 }} title="Signed in" />
+            </>
+          )}
         </div>
+        {nameError && (
+          <div style={{ marginTop: 6, fontFamily: 'JetBrains Mono', fontSize: '0.62rem', color: 'var(--red)' }}>
+            {nameError}
+          </div>
+        )}
       </div>
 
       {/* Nav — pill style */}

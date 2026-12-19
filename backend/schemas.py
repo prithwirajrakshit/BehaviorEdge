@@ -42,6 +42,7 @@ class GoogleLoginRequest(BaseModel):
 
 # ── User Identity ─────────────────────────
 class UserIdentityUpdate(BaseModel):
+    username: Optional[ShortStr] = None
     full_name: Optional[ShortStr] = None
     bio: Optional[SanitizedStr] = None
     location: Optional[ShortStr] = None
@@ -80,7 +81,6 @@ class UserOut(BaseModel):
     website: Optional[str] = None
     twitter: Optional[str] = None
     experience_level: Optional[str] = None
-    subscription_tier: Optional[str] = "free"
     created_at: datetime
 
     class Config:

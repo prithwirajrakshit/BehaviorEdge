@@ -15,7 +15,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from database import engine, Base
 from dependencies import get_client_ip
 from logging_config import setup_logging, log_system_error, logger
-from routers import auth, trades, profile, coach, dashboard, rules, journal_trades, journal_elements, webhooks
+from routers import auth, trades, profile, coach, dashboard, rules, journal_trades, journal_elements
 
 # Initialize structured JSON logging
 setup_logging()
@@ -35,7 +35,6 @@ _column_migrations = [
     ("users", "otp_code", "VARCHAR(6)"),
     ("users", "otp_expires_at", "TIMESTAMP"),
     ("users", "otp_attempts", "INTEGER DEFAULT 0"),
-    ("users", "subscription_tier", "VARCHAR DEFAULT 'free'"),
     ("users", "supabase_id", "VARCHAR"),
     ("rules", "category", "VARCHAR DEFAULT 'General'"),
     ("rules", "is_active", "BOOLEAN DEFAULT TRUE"),
@@ -187,7 +186,6 @@ app.include_router(dashboard.router)
 app.include_router(rules.router)
 app.include_router(journal_trades.router, prefix="/api")
 app.include_router(journal_elements.router, prefix="/api")
-app.include_router(webhooks.router)
 
 @app.get("/")
 def root():

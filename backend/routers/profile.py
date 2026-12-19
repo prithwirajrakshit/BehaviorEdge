@@ -44,6 +44,15 @@ def get_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)
 
 @router.put("/me", response_model=UserOut)
 def update_me(data: UserIdentityUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if data.username is not None:
+        cleaned_username = data.username.strip()
+        if not cleaned_username:
+            raise HTTPException(status_code=400, detail="Username cannot be empty")
+        if cleaned_username.lower() != (user.username or "").lower():
+            existing_username = db.query(User).filter(User.username.ilike(cleaned_username), User.id != user.id).first()
+            if existing_username:
+                raise HTTPException(status_code=400, detail="Username already in use")
+        user.username = cleaned_username
     if data.email and data.email != user.email:
         existing = db.query(User).filter(User.email == data.email).first()
         if existing:

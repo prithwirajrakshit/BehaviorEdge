@@ -215,6 +215,26 @@ class TestAuthAndProfile(unittest.TestCase):
         self.assertNotIn("olduser:1.2.3.4", in_memory_lockouts)
         self.assertIn("active:1.2.3.4", in_memory_lockouts)
 
+    def test_update_me_allows_editing_username_and_enforces_uniqueness(self):
+        h1 = test_helpers.auth_headers(sub="supa-rename-1", email="rename1@example.com")
+        h2 = test_helpers.auth_headers(sub="supa-rename-2", email="rename2@example.com")
+        self.assertEqual(self.client.get("/profile/me", headers=h1).status_code, 200)
+        self.assertEqual(self.client.get("/profile/me", headers=h2).status_code, 200)
+
+        # User 1 updates username successfully and pricing field is gone
+        upd = self.client.put("/profile/me", headers=h1, json={"username": "edge_master"})
+        self.assertEqual(upd.status_code, 200)
+        self.assertEqual(upd.json()["username"], "edge_master")
+        self.assertNotIn("subscription_tier", upd.json())
+
+        # Empty username rejected
+        empty_res = self.client.put("/profile/me", headers=h1, json={"username": "   "})
+        self.assertEqual(empty_res.status_code, 400)
+
+        # User 2 cannot steal User 1's username (case-insensitive)
+        dup_res = self.client.put("/profile/me", headers=h2, json={"username": "Edge_Master"})
+        self.assertEqual(dup_res.status_code, 400)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -23,7 +23,6 @@ class User(Base):
     otp_code = Column(String(6), nullable=True)
     otp_expires_at = Column(DateTime, nullable=True)
     otp_attempts = Column(Integer, default=0)
-    subscription_tier = Column(String, default="free")
     trades = relationship("Trade", back_populates="user")
     profile = relationship("Profile", back_populates="user", uselist=False)
     chat_history = relationship("ChatMessage", back_populates="user")
@@ -197,9 +196,4 @@ class JournalRuleCheck(Base):
 
     trade = relationship("JournalTrade", back_populates="rule_checks")
     rule = relationship("Rule")
-
-class ProcessedEvent(Base):
-    __tablename__ = "processed_events"
-    event_id = Column(String, primary_key=True, index=True)
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
 

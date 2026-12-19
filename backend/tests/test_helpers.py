@@ -17,7 +17,6 @@ os.environ["DATABASE_URL"] = f"sqlite:///{_TEMP_DB_PATH}"
 os.environ["ENV"] = "test"
 os.environ["SECRET_KEY"] = "test-secret-key-for-unit-tests"
 os.environ["SUPABASE_JWT_SECRET"] = "test-supabase-jwt-secret-for-unit-tests"
-os.environ["STRIPE_WEBHOOK_SECRET"] = "whsec_unit_test_secret"
 os.environ["REDIS_URL"] = "redis://localhost:6399/0"  # unused port -> in-memory fallback
 
 import sys
