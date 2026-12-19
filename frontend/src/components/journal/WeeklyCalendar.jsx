@@ -368,7 +368,7 @@ export default function WeeklyCalendar({ trades, showToast }) {
                     <Clock className="w-4 h-4 text-blue-500" />
                     <span className="text-xs text-slate-400 dark:text-gray-400 font-mono">Screenshot attachment present</span>
                   </div>
-                  <a
+                  {/^https?:\/\//i.test(selectedTrade.screenshot_url || "") && <a
     href={selectedTrade.screenshot_url}
     target="_blank"
     rel="noopener noreferrer"
@@ -376,7 +376,7 @@ export default function WeeklyCalendar({ trades, showToast }) {
   >
                     <Eye className="w-3.5 h-3.5" />
                     <span>Inspect Setup Chart</span>
-                  </a>
+                  </a>}
                 </div>}
 
               {

@@ -133,25 +133,16 @@ def delete_trade(trade_id: int, user: User = Depends(get_user), db: Session = De
     if not trade:
         raise HTTPException(status_code=404, detail="Trade not found")
         
-    # Also delete the corresponding JournalTrade record if it exists to maintain sync
+    # Delete only the explicitly linked JournalTrade record if present
     try:
         from models import JournalTrade
-        matching_jt = None
         if trade.journal_trade_id:
             matching_jt = db.query(JournalTrade).filter(
                 JournalTrade.id == trade.journal_trade_id,
                 JournalTrade.user_id == user.id
             ).first()
-        if not matching_jt:
-            jt_date = trade.timestamp.strftime("%Y-%m-%d")
-            matching_jt = db.query(JournalTrade).filter(
-                JournalTrade.user_id == user.id,
-                JournalTrade.date == jt_date,
-                JournalTrade.net_pnl_usd == trade.pnl_amount
-            ).first()
-        
-        if matching_jt:
-            db.delete(matching_jt)
+            if matching_jt:
+                db.delete(matching_jt)
     except Exception as e:
         print(f"Failed to delete corresponding journal trade: {e}")
 

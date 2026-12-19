@@ -139,7 +139,7 @@ export default function GalleryView({ trades, onEditTrade }) {
     >
                       <Maximize2 className="w-4 h-4" />
                     </button>
-                    {!isBroken && <a
+                    {!isBroken && /^https?:\/\//i.test(trade.screenshot_url || "") && <a
       href={trade.screenshot_url}
       target="_blank"
       rel="noreferrer"
@@ -233,14 +233,14 @@ export default function GalleryView({ trades, onEditTrade }) {
               {brokenImages[currentSlideTrade.id] ? <div className="text-center p-12 text-gray-500 font-mono">
                   <Compass className="w-16 h-16 mx-auto opacity-30 mb-3" />
                   <p>Image could not be loaded from this URL</p>
-                  <a
+                  {/^https?:\/\//i.test(currentSlideTrade.screenshot_url || "") && <a
     href={currentSlideTrade.screenshot_url}
     target="_blank"
     rel="noreferrer"
     className="text-blue-500 underline text-xs inline-block mt-3"
   >
                     Examine Original Direct Link
-                  </a>
+                  </a>}
                 </div> : <img
     src={currentSlideTrade.screenshot_url}
     alt="Full-size trade proof"

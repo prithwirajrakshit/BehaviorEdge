@@ -1,5 +1,5 @@
 from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Text, ForeignKey, UniqueConstraint
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, deferred
 from database import Base
 import datetime
 
@@ -14,7 +14,7 @@ class User(Base):
     # Extended user identity fields
     full_name = Column(String, nullable=True)
     bio = Column(Text, nullable=True)
-    avatar_url = Column(String, nullable=True)
+    avatar_url = deferred(Column(String, nullable=True))
     location = Column(String, nullable=True)
     website = Column(String, nullable=True)
     twitter = Column(String, nullable=True)
@@ -22,6 +22,7 @@ class User(Base):
     # Password reset OTP
     otp_code = Column(String(6), nullable=True)
     otp_expires_at = Column(DateTime, nullable=True)
+    otp_attempts = Column(Integer, default=0)
     subscription_tier = Column(String, default="free")
     trades = relationship("Trade", back_populates="user")
     profile = relationship("Profile", back_populates="user", uselist=False)

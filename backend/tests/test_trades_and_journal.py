@@ -373,6 +373,143 @@ class TestTradesAndJournal(unittest.TestCase):
         finally:
             db.close()
 
+    def test_edit_trade_recomputes_scores_and_preserves_chronological_stats(self):
+        today_str = datetime.utcnow().strftime("%Y-%m-%d")
+        older_str = (datetime.utcnow() - timedelta(days=1)).strftime("%Y-%m-%d")
+
+        # Older clean win
+        t_old = self.client.post(
+            "/api/journal/trades",
+            headers=self.headers,
+            json={
+                "pair_instrument": "BTCUSDT",
+                "date": older_str,
+                "direction": "Long",
+                "pnl_usd": 100.0,
+                "fee_usd": 0.0,
+                "net_pnl_usd": 100.0,
+                "outcome": "Win",
+                "emotion_before": "Calm",
+                "emotion_after": "Calm",
+            },
+        ).json()
+
+        # Newer trade today (initially clean win)
+        t_new = self.client.post(
+            "/api/journal/trades",
+            headers=self.headers,
+            json={
+                "pair_instrument": "ETHUSDT",
+                "date": today_str,
+                "direction": "Long",
+                "pnl_usd": 200.0,
+                "fee_usd": 0.0,
+                "net_pnl_usd": 200.0,
+                "outcome": "Win",
+                "emotion_before": "Calm",
+                "emotion_after": "Calm",
+            },
+        ).json()
+
+        # Edit OLDER trade to a Loss with a mistake -> must update old Trade's score/violations
+        # AND dashboard/stats must still reflect the NEWER trade's chronological score (or recompute)
+        upd_old = self.client.put(
+            f"/api/journal/trades/{t_old['id']}",
+            headers=self.headers,
+            json={
+                "outcome": "Loss",
+                "pnl_usd": -250.0,
+                "net_pnl_usd": -250.0,
+                "mistakes": ["Overlevered"],
+                "emotion_after": "Frustrated",
+            },
+        )
+        self.assertEqual(upd_old.status_code, 200)
+
+        db = test_helpers.SessionLocal()
+        try:
+            old_pt = db.query(Trade).filter(Trade.journal_trade_id == t_old["id"]).first()
+            new_pt = db.query(Trade).filter(Trade.journal_trade_id == t_new["id"]).first()
+            self.assertFalse(old_pt.rule_followed)
+            self.assertGreater(old_pt.rdi, 0)
+            self.assertLess(old_pt.discipline_score, 100.0)
+            self.assertEqual(old_pt.daily_loss, 250.0)
+            stats = self.client.get("/dashboard/stats", headers=self.headers).json()
+            self.assertEqual(stats["discipline_score"], round(new_pt.discipline_score, 1))
+        finally:
+            db.close()
+
+    def test_rule_check_resubmit_does_not_inflate_and_url_validation_works(self):
+        today_str = datetime.utcnow().strftime("%Y-%m-%d")
+
+        # Reject javascript: URL in screenshot_url and website
+        bad_trade = self.client.post(
+            "/api/journal/trades",
+            headers=self.headers,
+            json={
+                "pair_instrument": "SOLUSDT",
+                "date": today_str,
+                "direction": "Long",
+                "screenshot_url": "javascript:alert(1)",
+            },
+        )
+        self.assertEqual(bad_trade.status_code, 422)
+        bad_site = self.client.put(
+            "/profile/me",
+            headers=self.headers,
+            json={"website": "javascript:alert(1)"},
+        )
+        self.assertEqual(bad_site.status_code, 422)
+
+        # Normal apostrophe and & preserved without HTML entity encoding
+        good_trade = self.client.post(
+            "/api/journal/trades",
+            headers=self.headers,
+            json={
+                "pair_instrument": "SOLUSDT",
+                "date": today_str,
+                "direction": "Long",
+                "notes": "Don't chase & stick to plan",
+                "screenshot_url": "https://example.com/chart.png",
+            },
+        )
+        self.assertEqual(good_trade.status_code, 200)
+        self.assertEqual(good_trade.json()["notes"], "Don't chase & stick to plan")
+        tid = good_trade.json()["id"]
+
+        # Re-submitting rule checks must not double-count rule metrics
+        rules = self.client.get("/rules/", headers=self.headers).json()
+        r0 = rules[0]["id"]
+        for broken in (False, True):
+            res = self.client.post(
+                "/api/journal/rule_checks/bulk",
+                headers=self.headers,
+                json={"trade_id": tid, "date": today_str, "checks": [{"rule_id": r0, "was_followed": not broken}]},
+            )
+            self.assertEqual(res.status_code, 200)
+
+        updated_rule = [r for r in self.client.get("/rules/", headers=self.headers).json() if r["id"] == r0][0]
+        self.assertEqual(updated_rule["times_checked"], 1)
+        self.assertEqual(updated_rule["times_broken"], 1)
+
+    def test_clear_market_events_stays_cleared_without_immediate_resync(self):
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        today_iso = f"{datetime.utcnow().strftime('%Y-%m-%d')}T08:30:00-05:00"
+        mock_resp.json.return_value = [
+            {"title": "CPI m/m", "country": "USD", "date": today_iso, "impact": "High"}
+        ]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            temp_cache = os.path.join(tmpdir, "cache.json")
+            with patch("routers.journal_elements.CACHE_FILE", temp_cache), \
+                 patch("routers.journal_elements.requests.get", return_value=mock_resp) as mock_get:
+                first = self.client.get("/api/journal/market_events", headers=self.headers)
+                self.assertEqual(len(first.json()), 1)
+                self.assertEqual(self.client.delete("/api/journal/market_events", headers=self.headers).status_code, 200)
+                after_clear = self.client.get("/api/journal/market_events", headers=self.headers)
+                self.assertEqual(after_clear.json(), [])
+                self.assertEqual(mock_get.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

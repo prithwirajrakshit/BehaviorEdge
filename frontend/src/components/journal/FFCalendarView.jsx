@@ -16,6 +16,7 @@ import {
   AlertTriangle
 } from "lucide-react";
 import { ForexCalendarSkeleton } from "../ui/Skeleton";
+import { getEventTimeISTandEST, getEventTimestamp } from "./utils/calendarTime";
 const currenciesList = ["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "NZD", "CHF"];
 const impactsList = ["High", "Medium", "Low"];
 export default function FFCalendarView({ showToast }) {
@@ -343,33 +344,7 @@ export default function FFCalendarView({ showToast }) {
     }
   };
 
-  const convertESTtoIST = (timeStr, dateStr) => {
-    if (!timeStr || timeStr.toLowerCase().trim() === "all day") {
-      return { ist: "All Day", est: "All Day" };
-    }
-    try {
-      const match = timeStr.match(/(\d+:\d+)\s*(am|pm)/i);
-      if (match) {
-        const [time, period] = match.slice(1);
-        const [hours, minutes] = time.split(":").map(Number);
-        let h = hours % 12 + (period.toLowerCase() === "pm" ? 12 : 0);
-        const [year, month, day] = dateStr.split("-").map(Number);
-        const estDate = new Date(Date.UTC(year, month - 1, day, h, minutes));
-        const istDate = new Date(estDate.getTime() + 9.5 * 60 * 60 * 1e3);
-        const fmt = (d) => d.toLocaleTimeString("en-US", {
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: true,
-          timeZone: "UTC"
-        });
-        return { est: fmt(estDate), ist: fmt(istDate) };
-      } else {
-        return { ist: timeStr, est: timeStr };
-      }
-    } catch {
-      return { ist: timeStr, est: timeStr };
-    }
-  };
+  const convertESTtoIST = getEventTimeISTandEST;
   const toggleCurrency = (currency) => {
     if (currency === "ALL") {
       if (selectedCurrencies.length === currenciesList.length) {
@@ -405,22 +380,13 @@ export default function FFCalendarView({ showToast }) {
   const todayStr = (/* @__PURE__ */ new Date()).toISOString().substring(0, 10);
   const highImpactCount = dbEvents.filter((e) => e.impact === "High").length;
   const usdEventsCount = dbEvents.filter((e) => e.category.toUpperCase() === "USD").length;
-  const getEventTimestamp = (e) => {
-    if (!e.time || e.time.toLowerCase().trim() === "all day") {
-      return (/* @__PURE__ */ new Date(`${e.date}T00:00:00-05:00`)).getTime();
-    }
-    const match = e.time.match(/(\d+:\d+)\s*(am|pm)/i);
-    if (match) {
-      const [time, period] = match.slice(1);
-      const [hours, minutes] = time.split(":").map(Number);
-      let h = hours % 12 + (period.toLowerCase() === "pm" ? 12 : 0);
-      return (/* @__PURE__ */ new Date(`${e.date}T${String(h).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00-05:00`)).getTime();
-    }
-    return (/* @__PURE__ */ new Date(`${e.date}T00:00:00-05:00`)).getTime();
-  };
   const getNextHighImpactEvent = () => {
     const now = Date.now();
-    const upcomingHighEvents = dbEvents.filter((e) => e.impact === "High").map((e) => ({ ...e, timestamp: getEventTimestamp(e) })).filter((e) => e.timestamp > now).sort((a, b) => a.timestamp - b.timestamp);
+    const upcomingHighEvents = dbEvents
+      .filter((e) => e.impact === "High")
+      .map((e) => ({ ...e, timestamp: getEventTimestamp(e) }))
+      .filter((e) => e.timestamp > now)
+      .sort((a, b) => a.timestamp - b.timestamp);
     if (upcomingHighEvents.length === 0) {
       return { title: "None scheduled", countdown: "" };
     }
@@ -428,7 +394,7 @@ export default function FFCalendarView({ showToast }) {
     const diffMs = nextEvent.timestamp - now;
     const totalMins = Math.floor(diffMs / (60 * 1e3));
     const days = Math.floor(totalMins / (24 * 60));
-    const hours = Math.floor(totalMins % (24 * 60) / 60);
+    const hours = Math.floor((totalMins % (24 * 60)) / 60);
     const mins = totalMins % 60;
     let countdown = "in ";
     if (days > 0) countdown += `${days}d `;
@@ -447,6 +413,9 @@ export default function FFCalendarView({ showToast }) {
       groupedEvents[dateKey] = [];
     }
     groupedEvents[dateKey].push(e);
+  });
+  Object.values(groupedEvents).forEach((dayEvents) => {
+    dayEvents.sort((a, b) => getEventTimestamp(a) - getEventTimestamp(b));
   });
   const sortedDateKeys = Object.keys(groupedEvents).sort();
   const formatDateHeader = (dateStr) => {

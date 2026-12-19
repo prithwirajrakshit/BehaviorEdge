@@ -18,5 +18,19 @@ except Exception:
     logger.warning("Redis client could not connect. Using local in-memory fallback storage.")
 
 # Shared in-memory fallback limits for rate-limiting and lockouts
-in_memory_limits = {}  # {ip: [timestamps]}
-in_memory_lockouts = {} # {ip: {"attempts": int, "lock_until": float}}
+in_memory_limits = {}  # {key: [timestamps]}
+in_memory_lockouts = {} # {key: {"attempts": int, "lock_until": float}}
+
+
+def prune_in_memory_security_state(now: float) -> None:
+    """Evict expired entries from in-memory rate limits and lockouts to bound memory."""
+    expired_limits = [k for k, ts in in_memory_limits.items() if not any(t > now - 60 for t in ts)]
+    for k in expired_limits:
+        del in_memory_limits[k]
+
+    expired_locks = [
+        k for k, v in in_memory_lockouts.items()
+        if v.get("lock_until", 0) <= now and v.get("attempts", 0) == 0
+    ]
+    for k in expired_locks:
+        del in_memory_lockouts[k]

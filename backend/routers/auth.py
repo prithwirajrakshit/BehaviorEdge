@@ -16,8 +16,9 @@ from google.auth.transport import requests
 from redis_client import redis_client, in_memory_lockouts
 from logging_config import log_auth_event
 from dependencies import (
-    decode_supabase_token,
+    LOCAL_SECRET_KEY,
     get_client_ip,
+    resolve_user_from_token,
     seed_default_rules,
     sync_supabase_password,
 )
@@ -27,11 +28,7 @@ load_dotenv()
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-SECRET_KEY = os.getenv("SECRET_KEY")
-if not SECRET_KEY:
-    if os.getenv("ENV", "production") == "production":
-        raise RuntimeError("SECRET_KEY environment variable must be set in production")
-    SECRET_KEY = secrets.token_urlsafe(32)
+SECRET_KEY = LOCAL_SECRET_KEY
 ALGORITHM = "HS256"
 
 def hash_password(password: str):
@@ -42,70 +39,12 @@ def verify_password(plain: str, hashed: str):
 
 def create_token(data: dict):
     to_encode = data.copy()
+    to_encode["typ"] = "local"
     to_encode["exp"] = datetime.datetime.utcnow() + datetime.timedelta(days=7)
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 def get_current_user(token: str, db: Session):
-    try:
-        payload = decode_supabase_token(token)
-        supabase_id = payload.get("sub")
-        if not supabase_id:
-            raise HTTPException(status_code=401, detail="Incorrect email or password")
-            
-        user = db.query(User).filter(User.supabase_id == supabase_id).first()
-        if not user:
-            # Check if user already exists by email (to link hybrid/OAuth accounts)
-            email = payload.get("email")
-            if email:
-                user = db.query(User).filter(User.email.ilike(email)).first()
-                if user:
-                    # Update their supabase_id to link the external identity
-                    user.supabase_id = supabase_id
-                    try:
-                        db.commit()
-                        db.refresh(user)
-                    except Exception:
-                        db.rollback()
-                        # If linking failed concurrently, fetch the user again
-                        user = db.query(User).filter(User.supabase_id == supabase_id).first()
-                        if not user:
-                            user = db.query(User).filter(User.email.ilike(email)).first()
-            
-            if not user:
-                try:
-                    # Auto-provision user record locally to preserve relational keys
-                    username = email.split("@")[0] if email else f"user_{supabase_id[:8]}"
-                    
-                    # De-duplicate username if already taken
-                    base_username = username
-                    counter = 1
-                    while db.query(User).filter(User.username == username).first():
-                        username = f"{base_username}{counter}"
-                        counter += 1
-                        
-                    user = User(
-                        supabase_id=supabase_id,
-                        email=email,
-                        username=username,
-                        password_hash=None
-                    )
-                    db.add(user)
-                    db.commit()
-                    db.refresh(user)
-                    
-                    seed_default_rules(db, user.id)
-                except Exception:
-                    db.rollback()
-                    # A concurrent request might have successfully provisioned the user
-                    user = db.query(User).filter(User.supabase_id == supabase_id).first()
-                    if not user and email:
-                        user = db.query(User).filter(User.email.ilike(email)).first()
-                    if not user:
-                        raise
-            
-        return user
-    except Exception as e:
-        raise HTTPException(status_code=401, detail=f"Auth error (auth): {str(e)}")
+    return resolve_user_from_token(token, db)
 
 
 def generate_otp() -> str:
@@ -142,10 +81,11 @@ def signup(data: UserCreate, db: Session = Depends(get_db)):
 @router.post("/login", response_model=Token)
 def login(data: UserLogin, request: Request, db: Session = Depends(get_db)):
     client_ip = get_client_ip(request)
-    lock_key = f"lockout:ip:{client_ip}"
-    attempts_key = f"attempts:ip:{client_ip}"
+    lock_subject = f"{data.username.strip().lower()}:{client_ip}"
+    lock_key = f"lockout:{lock_subject}"
+    attempts_key = f"attempts:{lock_subject}"
     
-    # Check if locked out in Redis
+    # Check if locked out in Redis or in-memory fallback
     if redis_client:
         is_locked = redis_client.get(lock_key)
         if is_locked:
@@ -154,7 +94,7 @@ def login(data: UserLogin, request: Request, db: Session = Depends(get_db)):
                 detail="Account locked due to consecutive failed login attempts. Please try again in 15 minutes."
             )
     else:
-        lock_info = in_memory_lockouts.get(client_ip, {})
+        lock_info = in_memory_lockouts.get(lock_subject, {})
         lock_until = lock_info.get("lock_until", 0)
         if time.time() < lock_until:
             raise HTTPException(
@@ -177,22 +117,19 @@ def login(data: UserLogin, request: Request, db: Session = Depends(get_db)):
                     status_code=423, 
                     detail="Account locked due to consecutive failed login attempts. Please try again in 15 minutes."
                 )
-            # Apply progressive delay (throttle requests)
-            time.sleep(min(8, 2 ** attempts))
         else:
-            if client_ip not in in_memory_lockouts:
-                in_memory_lockouts[client_ip] = {"attempts": 0, "lock_until": 0}
-            in_memory_lockouts[client_ip]["attempts"] += 1
-            attempts = in_memory_lockouts[client_ip]["attempts"]
+            if lock_subject not in in_memory_lockouts:
+                in_memory_lockouts[lock_subject] = {"attempts": 0, "lock_until": 0}
+            in_memory_lockouts[lock_subject]["attempts"] += 1
+            attempts = in_memory_lockouts[lock_subject]["attempts"]
             
             if attempts >= 5:
-                in_memory_lockouts[client_ip]["lock_until"] = time.time() + 900
-                in_memory_lockouts[client_ip]["attempts"] = 0
+                in_memory_lockouts[lock_subject]["lock_until"] = time.time() + 900
+                in_memory_lockouts[lock_subject]["attempts"] = 0
                 raise HTTPException(
                     status_code=423, 
                     detail="Account locked due to consecutive failed login attempts. Please try again in 15 minutes."
                 )
-            time.sleep(min(8, 2 ** attempts))
             
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -204,8 +141,8 @@ def login(data: UserLogin, request: Request, db: Session = Depends(get_db)):
         redis_client.delete(attempts_key)
         redis_client.delete(lock_key)
     else:
-        if client_ip in in_memory_lockouts:
-            del in_memory_lockouts[client_ip]
+        if lock_subject in in_memory_lockouts:
+            del in_memory_lockouts[lock_subject]
             
     log_auth_event(True, data.username, client_ip, "Successful login")
     token = create_token({"sub": user.username})
@@ -291,6 +228,7 @@ def forgot_password(data: ForgotPassword, db: Session = Depends(get_db)):
 
     user.otp_code = otp_code
     user.otp_expires_at = otp_expires
+    user.otp_attempts = 0
     db.commit()
 
     email_sent, error_msg = send_otp_email(to_email=user.email, otp_code=otp_code)
@@ -315,15 +253,25 @@ def verify_otp_endpoint(data: VerifyOtp, db: Session = Depends(get_db)):
     if datetime.datetime.utcnow() > user.otp_expires_at:
         user.otp_code = None
         user.otp_expires_at = None
+        user.otp_attempts = 0
         db.commit()
         raise HTTPException(status_code=400, detail="OTP has expired. Please request a new one.")
 
     if not verify_otp_safe(user.otp_code, data.otp):
+        user.otp_attempts = (user.otp_attempts or 0) + 1
+        if user.otp_attempts >= 5:
+            user.otp_code = None
+            user.otp_expires_at = None
+            user.otp_attempts = 0
+            db.commit()
+            raise HTTPException(status_code=429, detail="Too many invalid OTP attempts. Please request a new code.")
+        db.commit()
         raise HTTPException(status_code=400, detail="Invalid OTP. Please try again.")
 
     # OTP is valid — clear it (single-use) and issue a reset token
     user.otp_code = None
     user.otp_expires_at = None
+    user.otp_attempts = 0
     db.commit()
 
     # Create a short-lived reset token (10 minutes)

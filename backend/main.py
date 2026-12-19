@@ -35,6 +35,7 @@ _column_migrations = [
     ("users", "experience_level", "VARCHAR DEFAULT 'Intermediate'"),
     ("users", "otp_code", "VARCHAR(6)"),
     ("users", "otp_expires_at", "TIMESTAMP"),
+    ("users", "otp_attempts", "INTEGER DEFAULT 0"),
     ("users", "subscription_tier", "VARCHAR DEFAULT 'free'"),
     ("users", "supabase_id", "VARCHAR"),
     ("rules", "category", "VARCHAR DEFAULT 'General'"),
@@ -104,7 +105,7 @@ app.add_middleware(
 )
 
 # Connect to Redis for rate-limiting
-from redis_client import redis_client, in_memory_limits, in_memory_lockouts
+from redis_client import redis_client, in_memory_limits, prune_in_memory_security_state
 
 # Global security middleware for rate limiting and lockouts
 @app.middleware("http")
@@ -113,11 +114,16 @@ async def security_middleware(request: Request, call_next):
     path = request.url.path
     current_time = time.time()
     
-    # 1. Rate Limiting for /auth/login and /auth/signup (10 requests per IP per minute)
-    if path in ["/auth/login", "/auth/signup"]:
+    # 1. Rate Limiting for sensitive auth endpoints (10 requests per IP per minute per bucket)
+    is_rate_limited_auth = (
+        path in ["/auth/login", "/auth/signup", "/auth/forgot-password", "/auth/verify-otp", "/auth/reset-password"]
+        or path.startswith("/auth/email-by-username/")
+    )
+    if is_rate_limited_auth:
+        bucket = "email-lookup" if path.startswith("/auth/email-by-username/") else path
         if redis_client:
             # Redis-backed rate limiter
-            key = f"rate_limit:{client_ip}"
+            key = f"rate_limit:{bucket}:{client_ip}"
             pipeline = redis_client.pipeline()
             pipeline.zadd(key, {str(current_time): current_time})
             pipeline.zremrangebyscore(key, 0, current_time - 60)
@@ -131,36 +137,20 @@ async def security_middleware(request: Request, call_next):
                     content={"detail": "Too many requests. Please try again later."}
                 )
         else:
-            # In-memory rate limiter fallback
-            if client_ip not in in_memory_limits:
-                in_memory_limits[client_ip] = []
+            # In-memory rate limiter fallback with periodic pruning
+            if len(in_memory_limits) > 256:
+                prune_in_memory_security_state(current_time)
+            mem_key = f"{bucket}:{client_ip}"
+            if mem_key not in in_memory_limits:
+                in_memory_limits[mem_key] = []
             # Clean old timestamps (older than 60s)
-            in_memory_limits[client_ip] = [t for t in in_memory_limits[client_ip] if t > current_time - 60]
-            in_memory_limits[client_ip].append(current_time)
+            in_memory_limits[mem_key] = [t for t in in_memory_limits[mem_key] if t > current_time - 60]
+            in_memory_limits[mem_key].append(current_time)
             
-            if len(in_memory_limits[client_ip]) > 10:
+            if len(in_memory_limits[mem_key]) > 10:
                 return JSONResponse(
                     status_code=429,
                     content={"detail": "Too many requests. Please try again later."}
-                )
-
-    # 2. Account Lockout Middleware (15-minute freeze after 5 failed login attempts)
-    if path == "/auth/login":
-        lock_key = f"lockout:ip:{client_ip}"
-        if redis_client:
-            is_locked = redis_client.get(lock_key)
-            if is_locked:
-                return JSONResponse(
-                    status_code=423,
-                    content={"detail": "Account locked due to consecutive failed login attempts. Please try again in 15 minutes."}
-                )
-        else:
-            lock_info = in_memory_lockouts.get(client_ip, {})
-            lock_until = lock_info.get("lock_until", 0)
-            if current_time < lock_until:
-                return JSONResponse(
-                    status_code=423,
-                    content={"detail": "Account locked due to consecutive failed login attempts. Please try again in 15 minutes."}
                 )
 
     response = await call_next(request)

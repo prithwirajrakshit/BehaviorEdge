@@ -84,14 +84,18 @@ def change_password(data: PasswordChange, user: User = Depends(get_user), db: Se
     return {"message": "Password changed successfully"}
 
 # ── Upload avatar ─────────────────────────────────────────────────────────────
+MAX_AVATAR_BYTES = 5 * 1024 * 1024
+
 @router.post("/avatar", response_model=UserOut)
 async def upload_avatar(file: UploadFile = File(...), user: User = Depends(get_user), db: Session = Depends(get_db)):
     if not file.content_type or not file.content_type.startswith("image/"):
         raise HTTPException(status_code=400, detail="File must be an image")
-    if file.size and file.size > 5 * 1024 * 1024:
+    if file.size and file.size > MAX_AVATAR_BYTES:
         raise HTTPException(status_code=400, detail="Image must be under 5MB")
 
-    contents = await file.read()
+    contents = await file.read(MAX_AVATAR_BYTES + 1)
+    if len(contents) > MAX_AVATAR_BYTES:
+        raise HTTPException(status_code=400, detail="Image must be under 5MB")
     base64_data = base64.b64encode(contents).decode("utf-8")
     mime_type = file.content_type or "image/png"
 

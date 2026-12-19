@@ -46,6 +46,9 @@ atexit.register(_cleanup_temp_db)
 
 def reset_database():
     """Drop and recreate all SQLAlchemy tables for clean test isolation."""
+    from redis_client import in_memory_limits, in_memory_lockouts
+    in_memory_limits.clear()
+    in_memory_lockouts.clear()
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
 

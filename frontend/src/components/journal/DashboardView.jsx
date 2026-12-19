@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import { GlowCard } from "../GlowCard";
 import { calculateStreak } from "./utils/streak";
+import { getEventTimeISTandEST, getEventTimestamp } from "./utils/calendarTime";
 import { PerformanceDashboardSkeleton } from "../ui/Skeleton";
 
 function calculateDrawdownMetrics(trades, initialBalance = 1e4) {
@@ -322,41 +323,9 @@ export default function DashboardView({ showToast, onNavigate }) {
     return isUSDorEUR && isHigh;
   });
 
-  const sortedKeyEventsTable = [...keyEventsThisWeek].sort((a, b) => {
-    const dDiff = (a.date || "").localeCompare(b.date || "");
-    if (dDiff !== 0) return dDiff;
-    if (a.time === "All Day") return -1;
-    if (b.time === "All Day") return 1;
-    return (a.time || "").localeCompare(b.time || "");
-  });
-
-  const getEventTimeISTandEST = (timeStr, dateStr) => {
-    if (!timeStr || timeStr.toLowerCase().trim() === "all day") {
-      return { ist: "All Day", est: "All Day" };
-    }
-    try {
-      const match = timeStr.match(/(\d+:\d+)\s*(am|pm)/i);
-      if (match) {
-        const [time, period] = match.slice(1);
-        const [hours, minutes] = time.split(":").map(Number);
-        const h = (hours % 12) + (period.toLowerCase() === "pm" ? 12 : 0);
-        const [year, month, day] = dateStr.split("-").map(Number);
-        const estDate = new Date(Date.UTC(year, month - 1, day, h, minutes));
-        const istDate = new Date(estDate.getTime() + 9.5 * 60 * 60 * 1e3);
-        const fmt = (d) =>
-          d.toLocaleTimeString("en-US", {
-            hour: "2-digit",
-            minute: "2-digit",
-            hour12: true,
-            timeZone: "UTC"
-          });
-        return { est: fmt(estDate), ist: fmt(istDate) };
-      }
-      return { ist: timeStr, est: timeStr };
-    } catch {
-      return { ist: timeStr, est: timeStr };
-    }
-  };
+  const sortedKeyEventsTable = [...keyEventsThisWeek].sort(
+    (a, b) => getEventTimestamp(a) - getEventTimestamp(b)
+  );
 
   const handleDismissStreak = () => {
     const today = (/* @__PURE__ */ new Date()).toISOString().substring(0, 10);

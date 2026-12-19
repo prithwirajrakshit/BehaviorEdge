@@ -25,9 +25,11 @@ from schemas import (
     RuleCheckOut
 )
 from routers.auth import get_current_user
+from redis_client import redis_client
 from typing import List, Optional
 import datetime
 import os
+import threading
 import time
 import json
 import requests
@@ -154,43 +156,55 @@ def delete_account_balance(balance_id: int, user: User = Depends(get_user), db: 
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 BACKEND_DIR = os.path.dirname(CURRENT_DIR)
 CACHE_FILE = os.path.join(BACKEND_DIR, "last_calendar_fetch.json")
+_cache_file_lock = threading.Lock()
+CALENDAR_SYNC_TTL_SECONDS = 21600
+CALENDAR_RETRY_TTL_SECONDS = 300
 
 def should_sync_calendar(user_id: int) -> bool:
-    if not os.path.exists(CACHE_FILE):
-        return True
-    try:
-        with open(CACHE_FILE, "r") as f:
-            data = json.load(f)
-            if not isinstance(data, dict):
-                return True
-            # Support both old format ("last_fetch") and new per-user format
-            last_fetch = data.get(str(user_id)) or data.get("last_fetch", 0)
-            # Fetch every 6 hours (21600 seconds)
-            if time.time() - last_fetch > 21600:
-                return True
-    except Exception:
-        return True
+    if redis_client:
+        try:
+            return not bool(redis_client.get(f"calendar_sync:{user_id}"))
+        except Exception:
+            pass
+    with _cache_file_lock:
+        if not os.path.exists(CACHE_FILE):
+            return True
+        try:
+            with open(CACHE_FILE, "r") as f:
+                data = json.load(f)
+                if not isinstance(data, dict):
+                    return True
+                last_fetch = data.get(str(user_id)) or data.get("last_fetch", 0)
+                if time.time() - last_fetch > CALENDAR_SYNC_TTL_SECONDS:
+                    return True
+        except Exception:
+            return True
     return False
 
 def update_sync_timestamp(user_id: int, success: bool = True):
+    if redis_client:
+        try:
+            ttl = CALENDAR_SYNC_TTL_SECONDS if success else CALENDAR_RETRY_TTL_SECONDS
+            redis_client.set(f"calendar_sync:{user_id}", str(time.time()), ex=ttl)
+            return
+        except Exception:
+            pass
     try:
-        # On success, wait 6 hours (current time).
-        # On failure/429, wait 5 minutes (current time - 6 hours + 5 minutes).
-        t = time.time() if success else (time.time() - 21600 + 300)
-        data = {}
-        if os.path.exists(CACHE_FILE):
-            try:
-                with open(CACHE_FILE, "r") as f:
-                    data = json.load(f)
-                    if not isinstance(data, dict):
-                        data = {}
-            except Exception:
-                data = {}
-        data[str(user_id)] = t
-        # Remove the old global 'last_fetch' key if it exists
-        data.pop("last_fetch", None)
-        with open(CACHE_FILE, "w") as f:
-            json.dump(data, f)
+        t = time.time() if success else (time.time() - CALENDAR_SYNC_TTL_SECONDS + CALENDAR_RETRY_TTL_SECONDS)
+        with _cache_file_lock:
+            data = {}
+            if os.path.exists(CACHE_FILE):
+                try:
+                    with open(CACHE_FILE, "r") as f:
+                        data = json.load(f)
+                        if not isinstance(data, dict):
+                            data = {}
+                except Exception:
+                    data = {}
+            data[str(user_id)] = t
+            data.pop("last_fetch", None)
+            with open(CACHE_FILE, "w") as f:
+                json.dump(data, f)
     except Exception:
         pass
 
@@ -283,9 +297,7 @@ def get_market_events(
     user: User = Depends(get_user),
     db: Session = Depends(get_db)
 ):
-    # Check if database is empty for this user, or if we need to sync
-    events_count = db.query(JournalMarketEvent).filter(JournalMarketEvent.user_id == user.id).count()
-    if events_count == 0 or should_sync_calendar(user.id):
+    if should_sync_calendar(user.id):
         sync_forex_calendar(db, user.id)
 
 
@@ -371,6 +383,7 @@ def delete_market_event(event_id: int, user: User = Depends(get_user), db: Sessi
 def clear_market_events(user: User = Depends(get_user), db: Session = Depends(get_db)):
     db.query(JournalMarketEvent).filter(JournalMarketEvent.user_id == user.id).delete()
     db.commit()
+    update_sync_timestamp(user.id, success=True)
     return {"success": True, "message": "All market events cleared successfully."}
 
 # ── Bulk Rule Checks Audits ───────────────────────────────────
@@ -388,8 +401,21 @@ def bulk_rule_checks(data: RuleCheckBulk, user: User = Depends(get_user), db: Se
     followed = 0
     broken = 0
 
-    # Clean previous checks for this trade to prevent duplicates on re-submission
-    db.query(JournalRuleCheck).filter(JournalRuleCheck.trade_id == data.trade_id).delete()
+    # Reverse prior rule counters for this trade before replacing checks
+    existing_checks = db.query(JournalRuleCheck).filter(JournalRuleCheck.trade_id == data.trade_id).all()
+    if existing_checks:
+        prev_rule_ids = {c.rule_id for c in existing_checks}
+        prev_rules = {
+            r.id: r
+            for r in db.query(Rule).filter(Rule.user_id == user.id, Rule.id.in_(prev_rule_ids)).all()
+        }
+        for prev in existing_checks:
+            prev_rule = prev_rules.get(prev.rule_id)
+            if prev_rule:
+                prev_rule.times_checked = max(0, (prev_rule.times_checked or 0) - 1)
+                if not prev.was_followed:
+                    prev_rule.times_broken = max(0, (prev_rule.times_broken or 0) - 1)
+        db.query(JournalRuleCheck).filter(JournalRuleCheck.trade_id == data.trade_id).delete()
 
     for check in data.checks:
         # Verify rule belongs to user and is active
@@ -406,10 +432,10 @@ def bulk_rule_checks(data: RuleCheckBulk, user: User = Depends(get_user), db: Se
         db.add(rule_check)
 
         # Update metrics on the rule itself
-        rule.times_checked += 1
+        rule.times_checked = (rule.times_checked or 0) + 1
         if not check.was_followed:
             broken += 1
-            rule.times_broken += 1
+            rule.times_broken = (rule.times_broken or 0) + 1
         else:
             followed += 1
 

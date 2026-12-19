@@ -798,7 +798,7 @@ export default function AllTradesTable({ trades, onEdit, onDelete, onClearAll, o
                       </td>
 
                       <td className="py-3 px-3 text-center text-xs" onClick={(e) => e.stopPropagation()} style={getColStyle('screenshot')}>
-                        {t.screenshot_url ? <a
+                        {/^https?:\/\//i.test(t.screenshot_url || "") ? <a
       href={t.screenshot_url}
       target="_blank"
       rel="noopener noreferrer"

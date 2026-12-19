@@ -205,7 +205,7 @@ export default function Profile() {
             <div className="profile-hero-links-row" style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
               {me?.location && <span style={{ fontFamily: 'JetBrains Mono', fontSize: '0.65rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 4 }}><MapPin size={10} />{me.location}</span>}
               {me?.experience_level && <span style={{ fontFamily: 'JetBrains Mono', fontSize: '0.65rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 4 }}><BarChart2 size={10} />{me.experience_level}</span>}
-              {me?.website && <a href={me.website} target="_blank" rel="noreferrer" style={{ fontFamily: 'JetBrains Mono', fontSize: '0.65rem', color: 'var(--accent-light)', display: 'flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}><Globe size={10} />{me.website.replace(/^https?:\/\//, '')}</a>}
+              {me?.website && /^https?:\/\//i.test(me.website) && <a href={me.website} target="_blank" rel="noreferrer" style={{ fontFamily: 'JetBrains Mono', fontSize: '0.65rem', color: 'var(--accent-light)', display: 'flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}><Globe size={10} />{me.website.replace(/^https?:\/\//, '')}</a>}
               {me?.twitter && <span style={{ fontFamily: 'JetBrains Mono', fontSize: '0.65rem', color: 'var(--accent-light)', display: 'flex', alignItems: 'center', gap: 4 }}><Twitter size={10} />@{me.twitter}</span>}
             </div>
           </div>

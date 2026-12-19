@@ -2,21 +2,26 @@ from pydantic import BaseModel, EmailStr, Field, AfterValidator
 from typing import Optional, List, Annotated
 from datetime import datetime
 import re
-import html
 
-# Custom string sanitizers to block XSS and SQL injection
+# Custom string sanitizers to strip HTML tags and enforce safe URL schemes
 def clean_string(v: str) -> str:
     if not isinstance(v, str):
         return v
-    # Strip HTML/script tags
     v = re.sub(r'<[^>]*>', '', v)
-    # Escape HTML special characters
-    v = html.escape(v)
     return v.strip()
+
+def validate_http_url(v: str) -> str:
+    v = clean_string(v)
+    if not v:
+        return ""
+    if not re.match(r'^https?://', v, re.IGNORECASE):
+        raise ValueError("URL must start with http:// or https://")
+    return v
 
 # Strict type definitions with validation rules
 SanitizedStr = Annotated[str, Field(max_length=2000), AfterValidator(clean_string)]
 ShortStr = Annotated[str, Field(max_length=150), AfterValidator(clean_string)]
+SafeHttpUrl = Annotated[str, Field(max_length=500), AfterValidator(validate_http_url)]
 
 # ── Auth ──────────────────────────────────
 class UserCreate(BaseModel):
@@ -40,7 +45,7 @@ class UserIdentityUpdate(BaseModel):
     full_name: Optional[ShortStr] = None
     bio: Optional[SanitizedStr] = None
     location: Optional[ShortStr] = None
-    website: Optional[ShortStr] = None
+    website: Optional[SafeHttpUrl] = None
     twitter: Optional[ShortStr] = None
     experience_level: Optional[ShortStr] = None
     email: Optional[EmailStr] = None
@@ -189,7 +194,7 @@ class JournalTradeCreate(BaseModel):
     net_pnl_usd: Optional[float] = 0.0
     net_daily_amount_usd: Optional[float] = 0.0
     outcome: Optional[ShortStr] = "Breakeven"
-    screenshot_url: Optional[ShortStr] = ""
+    screenshot_url: Optional[SafeHttpUrl] = ""
     notes: Optional[SanitizedStr] = ""
     trade_quality: Optional[ShortStr] = ""
     planned_rr: Optional[float] = 0.0
@@ -213,7 +218,7 @@ class JournalTradeUpdate(BaseModel):
     net_pnl_usd: Optional[float] = None
     net_daily_amount_usd: Optional[float] = None
     outcome: Optional[ShortStr] = None
-    screenshot_url: Optional[ShortStr] = None
+    screenshot_url: Optional[SafeHttpUrl] = None
     notes: Optional[SanitizedStr] = None
     trade_quality: Optional[ShortStr] = None
     planned_rr: Optional[float] = None

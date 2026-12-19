@@ -130,6 +130,91 @@ class TestAuthAndProfile(unittest.TestCase):
         self.assertEqual(good.status_code, 200)
         self.assertTrue(good.json()["avatar_url"].startswith("data:image/png;base64,"))
 
+        # Oversized (>5MB) avatar must be rejected even without Content-Length hint
+        too_big = self.client.post(
+            "/profile/avatar",
+            headers=headers,
+            files={"file": ("big.png", b"\x89PNG" + b"a" * (5 * 1024 * 1024 + 10), "image/png")},
+        )
+        self.assertEqual(too_big.status_code, 400)
+
+    @patch("email_service.send_otp_email", return_value=(True, ""))
+    def test_otp_lockout_and_local_token_works_across_routes(self, mock_send_email):
+        # Local signup returns a token that must authenticate protected routes
+        signup_res = self.client.post(
+            "/auth/signup",
+            json={"username": "localtrader", "email": "local@example.com", "password": "secret123"},
+        )
+        self.assertEqual(signup_res.status_code, 200)
+        local_token = signup_res.json()["access_token"]
+        me_res = self.client.get("/profile/me", headers={"Authorization": f"Bearer {local_token}"})
+        self.assertEqual(me_res.status_code, 200)
+        self.assertEqual(me_res.json()["username"], "localtrader")
+
+        # 5 wrong OTP attempts invalidate OTP with 429
+        self.assertEqual(self.client.post("/auth/forgot-password", json={"email": "local@example.com"}).status_code, 200)
+        real_otp = mock_send_email.call_args.kwargs["otp_code"]
+        wrong_otp = "000000" if real_otp != "000000" else "999999"
+
+        for i in range(4):
+            r = self.client.post("/auth/verify-otp", json={"email": "local@example.com", "otp": wrong_otp})
+            self.assertEqual(r.status_code, 400, f"Attempt {i + 1} failed")
+        r5 = self.client.post("/auth/verify-otp", json={"email": "local@example.com", "otp": wrong_otp})
+        self.assertEqual(r5.status_code, 429)
+
+        # Even the previously valid OTP is now invalidated
+        after = self.client.post("/auth/verify-otp", json={"email": "local@example.com", "otp": real_otp})
+        self.assertEqual(after.status_code, 400)
+
+    def test_login_lockout_scoped_per_user_and_ignores_spoofed_xff(self):
+        self.client.post(
+            "/auth/signup",
+            json={"username": "victim1", "email": "v1@example.com", "password": "correct-password"},
+        )
+        self.client.post(
+            "/auth/signup",
+            json={"username": "otheruser", "email": "other@example.com", "password": "correct-password"},
+        )
+
+        # Attacker rotates left-most X-Forwarded-For while rightmost proxy hop stays fixed
+        for i in range(4):
+            r = self.client.post(
+                "/auth/login",
+                headers={"X-Forwarded-For": f"10.0.0.{i}, 203.0.113.9"},
+                json={"username": "victim1", "password": "wrong"},
+            )
+            self.assertEqual(r.status_code, 401)
+        r5 = self.client.post(
+            "/auth/login",
+            headers={"X-Forwarded-For": "10.0.0.99, 203.0.113.9"},
+            json={"username": "victim1", "password": "wrong"},
+        )
+        self.assertEqual(r5.status_code, 423)
+
+        # Another user on the same proxy IP is NOT locked out
+        ok_other = self.client.post(
+            "/auth/login",
+            headers={"X-Forwarded-For": "203.0.113.9"},
+            json={"username": "otheruser", "password": "correct-password"},
+        )
+        self.assertEqual(ok_other.status_code, 200)
+
+    def test_prune_in_memory_security_state_removes_expired_entries(self):
+        import time
+        from redis_client import in_memory_limits, in_memory_lockouts, prune_in_memory_security_state
+
+        now = time.time()
+        in_memory_limits["/auth/login:old"] = [now - 120]
+        in_memory_limits["/auth/login:fresh"] = [now - 5]
+        in_memory_lockouts["olduser:1.2.3.4"] = {"attempts": 0, "lock_until": now - 10}
+        in_memory_lockouts["active:1.2.3.4"] = {"attempts": 0, "lock_until": now + 600}
+
+        prune_in_memory_security_state(now)
+        self.assertNotIn("/auth/login:old", in_memory_limits)
+        self.assertIn("/auth/login:fresh", in_memory_limits)
+        self.assertNotIn("olduser:1.2.3.4", in_memory_lockouts)
+        self.assertIn("active:1.2.3.4", in_memory_lockouts)
+
 
 if __name__ == "__main__":
     unittest.main()

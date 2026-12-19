@@ -14,7 +14,12 @@ def get_user(authorization: str = Header(...), db: Session = Depends(get_db)):
 
 @router.get("/stats", response_model=DashboardStats)
 def get_stats(user: User = Depends(get_user), db: Session = Depends(get_db)):
-    trades = db.query(Trade).filter(Trade.user_id == user.id).all()
+    trades = (
+        db.query(Trade)
+        .filter(Trade.user_id == user.id)
+        .order_by(Trade.timestamp.asc(), Trade.id.asc())
+        .all()
+    )
     today = datetime.datetime.utcnow().date()
     today_trades = [t for t in trades if t.timestamp.date() == today]
 
@@ -26,7 +31,7 @@ def get_stats(user: User = Depends(get_user), db: Session = Depends(get_db)):
     discipline_score = trades[-1].discipline_score if trades else 100
     net_pnl = sum(t.pnl_amount for t in trades)
     today_pnl = sum(t.pnl_amount for t in today_trades)
-    daily_loss = sum(t.actual_risk for t in today_trades if t.outcome == "loss")
+    daily_loss = max(0.0, -today_pnl)
 
     return DashboardStats(
         total_trades=total,

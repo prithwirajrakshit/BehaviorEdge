@@ -1,5 +1,6 @@
 import logging
 import os
+import secrets
 import time
 import httpx
 from fastapi import Depends, HTTPException, Path, Request, status
@@ -14,6 +15,11 @@ logger = logging.getLogger("behavioredge.auth")
 
 SUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET")
 SUPABASE_URL = os.getenv("SUPABASE_URL", "https://ltipnuvqntfgoixdahgy.supabase.co")
+LOCAL_SECRET_KEY = os.getenv("SECRET_KEY")
+if not LOCAL_SECRET_KEY:
+    if os.getenv("ENV", "production") == "production":
+        raise RuntimeError("SECRET_KEY environment variable must be set in production")
+    LOCAL_SECRET_KEY = secrets.token_urlsafe(32)
 
 JWKS_CACHE = None
 JWKS_LAST_FETCH = 0
@@ -31,10 +37,12 @@ DEFAULT_TRADING_RULES = [
 
 
 def get_client_ip(request: Request) -> str:
-    """Extract client IP safely, respecting X-Forwarded-For behind reverse proxies."""
+    """Extract client IP using the rightmost proxy-appended X-Forwarded-For entry to prevent spoofing."""
     forwarded = request.headers.get("x-forwarded-for")
     if forwarded:
-        return forwarded.split(",")[0].strip()
+        parts = [p.strip() for p in forwarded.split(",") if p.strip()]
+        if parts:
+            return parts[-1]
     return request.client.host if request.client else "unknown"
 
 
@@ -119,9 +127,25 @@ def decode_supabase_token(token: str) -> dict:
     except Exception as e:
         raise Exception(f"JWK decode failed: {str(e)}")
 
-def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security), db: Session = Depends(get_db)) -> User:
-    token = credentials.credentials
+def resolve_user_from_token(token: str, db: Session) -> User:
     try:
+        unverified_claims = jwt.get_unverified_claims(token)
+        if unverified_claims.get("typ") == "local":
+            payload = jwt.decode(token, LOCAL_SECRET_KEY, algorithms=["HS256"])
+            username = payload.get("sub")
+            if not username:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid authentication token"
+                )
+            user = db.query(User).filter(User.username == username).first()
+            if not user:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="User not found"
+                )
+            return user
+
         payload = decode_supabase_token(token)
         supabase_id = payload.get("sub")
         if not supabase_id:
@@ -184,11 +208,17 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(securit
                         raise
             
         return user
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=f"Auth error (deps): {str(e)}"
         )
+
+
+def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security), db: Session = Depends(get_db)) -> User:
+    return resolve_user_from_token(credentials.credentials, db)
 
 # Reusable IDOR protection dependency
 def verify_owner(model):
