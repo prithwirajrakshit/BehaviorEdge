@@ -319,35 +319,24 @@ export default function CalculatorView() {
                     {
                       label: "Recommended Lot Size",
                       value: `${result.lots.toFixed(2)} Lots`,
-                      sub: `${result.units.toLocaleString()} units (${selectedAsset.id})`,
-                      color: "var(--green)"
+                      color: "var(--green)",
+                      full: true
                     },
                     {
                       label: "Total Capital Risked",
                       value: `$${result.cashRisked.toFixed(2)}`,
-                      sub: `1.00 lot risks $${result.riskPerLotUsd.toFixed(2)}`,
                       color: "var(--red)"
                     },
                     {
                       label: "Stop Distance",
                       value: result.pips !== null && selectedAsset.pipSize < 1 ? `${result.pips} pips` : `${result.priceDistance}`,
-                      sub: `Price delta: ${result.priceDistance}`,
                       color: "var(--text-primary)"
-                    },
-                    {
-                      label: "Notional & Min Leverage",
-                      value: `$${result.notionalUsd.toLocaleString()}`,
-                      sub: `${result.leverageRequired}x effective leverage`,
-                      color: "var(--accent-light)"
                     }
                   ].map((item) => (
-                    <div key={item.label} style={{ ...RECESSED_BOX_STYLE, padding: "16px 14px" }}>
+                    <div key={item.label} style={{ ...RECESSED_BOX_STYLE, padding: "16px 14px", ...(item.full ? { gridColumn: "1 / -1" } : {}) }}>
                       <div className="label" style={{ fontSize: "0.58rem", marginBottom: 8 }}>{item.label}</div>
                       <div className="metric-num" style={{ fontSize: "1.4rem", lineHeight: 1, color: item.color }}>
                         {item.value}
-                      </div>
-                      <div style={{ fontFamily: "JetBrains Mono", fontSize: "0.6rem", color: "var(--text-secondary)", marginTop: 8 }}>
-                        {item.sub}
                       </div>
                     </div>
                   ))}
