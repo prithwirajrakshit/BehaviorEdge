@@ -30,7 +30,7 @@ export default function FFCalendarView({ showToast }) {
   const [manImpact, setManImpact] = useState("High");
   const [manForecast, setManForecast] = useState("");
   const [manPrevious, setManPrevious] = useState("");
-  const [selectedCurrencies, setSelectedCurrencies] = useState(["USD", "EUR"]);
+  const [selectedCurrencies, setSelectedCurrencies] = useState(["USD"]);
   const [selectedImpacts, setSelectedImpacts] = useState(["High"]);
   const [searchQuery, setSearchQuery] = useState("");
   const [, setTicker] = useState(0);
@@ -942,7 +942,7 @@ export default function FFCalendarView({ showToast }) {
                         <thead>
                           <tr className="border-b border-slate-200 dark:border-violet-500/15 bg-slate-50 dark:bg-[#121212]/80 text-[10px] uppercase font-bold text-slate-500 dark:text-gray-400 tracking-wider">
                             <th className="py-3 px-4 font-bold">IST Time</th>
-                            <th className="py-3 px-4 font-bold">EST Time (FF)</th>
+                            <th className="py-3 px-4 font-bold">EST Time</th>
                             <th className="py-3 px-4 font-bold">Currency</th>
                             <th className="py-3 px-4 font-bold">Impact</th>
                             <th className="py-3 px-4 font-bold">Event</th>
