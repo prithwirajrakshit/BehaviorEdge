@@ -18,7 +18,6 @@ from logging_config import log_auth_event
 from dependencies import (
     LOCAL_SECRET_KEY,
     get_client_ip,
-    resolve_user_from_token,
     seed_default_rules,
     sync_supabase_password,
 )
@@ -42,9 +41,6 @@ def create_token(data: dict):
     to_encode["typ"] = "local"
     to_encode["exp"] = datetime.datetime.utcnow() + datetime.timedelta(days=7)
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-
-def get_current_user(token: str, db: Session):
-    return resolve_user_from_token(token, db)
 
 
 def generate_otp() -> str:

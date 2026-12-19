@@ -4,6 +4,7 @@ import { Scroll, Trash2, Edit, Save, Award, Sliders, ToggleLeft, ToggleRight, Ch
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { GlowCard } from "../GlowCard";
 import { RulesListSkeleton } from "../ui/Skeleton";
+import { CHART_TOOLTIP_STYLE, AXIS_TICK, RECESSED_BOX_STYLE } from "./utils/constants";
 
 const CATEGORIES = [
   "Entry Rules",
@@ -13,31 +14,6 @@ const CATEGORIES = [
   "Mindset Rules",
   "Setup Rules"
 ];
-
-const CHART_TOOLTIP_STYLE = {
-  backgroundColor: "var(--bg-card)",
-  backdropFilter: "blur(12px)",
-  WebkitBackdropFilter: "blur(12px)",
-  borderColor: "var(--border-bright)",
-  borderRadius: "10px",
-  boxShadow: "0 4px 24px rgba(124,58,237,0.15)",
-  borderWidth: "1px",
-  padding: "10px 14px",
-  fontFamily: "JetBrains Mono, monospace",
-  fontSize: "0.7rem"
-};
-
-const AXIS_TICK = {
-  fill: "var(--text-secondary)",
-  fontSize: 10,
-  fontFamily: "JetBrains Mono, monospace"
-};
-
-const RECESSED_BOX_STYLE = {
-  background: "var(--bg-base)",
-  border: "1px solid var(--border)",
-  borderRadius: 10
-};
 
 export default function RulesView({ trades = [], showToast }) {
   const [rules, setRules] = useState([]);

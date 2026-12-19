@@ -133,6 +133,51 @@ export default function AllTradesTable({ trades, onEdit, onDelete, onClearAll, o
       setIsDeleting(false);
     }
   };
+  const importParsedTrades = async (parsedTrades) => {
+    let importCount = 0;
+    let duplicateCount = 0;
+    for (const t of parsedTrades) {
+      const isDuplicate = trades.some(
+        (existing) =>
+          existing.pair_instrument === t.pair_instrument &&
+          existing.date === t.date &&
+          Math.abs(existing.pnl_usd - t.pnl_usd) < 0.01
+      );
+      if (isDuplicate) {
+        duplicateCount++;
+        continue;
+      }
+
+      const response = await authFetch("/api/trades", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          pair_instrument: t.pair_instrument,
+          date: t.date,
+          market: t.market,
+          direction: t.direction,
+          session: "",
+          setup_type: "",
+          confluences: [],
+          mistakes: [],
+          pnl_usd: t.pnl_usd,
+          fee_usd: t.fee_usd,
+          net_pnl_usd: t.net_pnl_usd,
+          net_daily_amount_usd: 0,
+          outcome: t.outcome,
+          screenshot_url: "",
+          notes: t.notes || ""
+        })
+      });
+      if (response.ok) {
+        importCount++;
+      } else {
+        console.error("Failed to import row:", t);
+      }
+    }
+    return { importCount, duplicateCount };
+  };
+
   const handleCsvImport = () => {
     if (!csvFile) {
       showToast("Please select a valid file to import.", "error");
@@ -303,44 +348,7 @@ export default function AllTradesTable({ trades, onEdit, onDelete, onClearAll, o
             return;
           }
 
-          let importCount = 0;
-          let duplicateCount = 0;
-
-          for (const t of tradesToImport) {
-            const isDuplicate = trades.some(
-              (existing) => existing.pair_instrument === t.pair_instrument && existing.date === t.date && Math.abs(existing.pnl_usd - t.pnl_usd) < 0.01
-            );
-            if (isDuplicate) {
-              duplicateCount++;
-              continue;
-            }
-
-            const response = await authFetch("/api/trades", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                pair_instrument: t.pair_instrument,
-                date: t.date,
-                market: t.market,
-                direction: t.direction,
-                session: "",
-                setup_type: "",
-                confluences: [],
-                mistakes: [],
-                pnl_usd: t.pnl_usd,
-                fee_usd: t.fee_usd,
-                net_pnl_usd: t.net_pnl_usd,
-                net_daily_amount_usd: 0,
-                outcome: t.outcome,
-                screenshot_url: "",
-                notes: t.notes
-              })
-            });
-
-            if (response.ok) {
-              importCount++;
-            }
-          }
+          const { importCount, duplicateCount } = await importParsedTrades(tradesToImport);
 
           showToast(`Imported ${importCount} Dhan trades (${duplicateCount} duplicates skipped).`, "success");
           setIsCsvModalOpen(false);
@@ -372,53 +380,23 @@ export default function AllTradesTable({ trades, onEdit, onDelete, onClearAll, o
               setIsParsing(false);
               return;
             }
-            let importCount = 0;
-            let duplicateCount = 0;
-            for (const row of validRows) {
-              const pair = (row["Contract"] || "").trim().toUpperCase();
-              const dateStr = (row["Time"] || "").substring(0, 10);
-              const marketVal = "Crypto";
-              const dirVal = row["Side"] === "buy" ? "Long" : "Short";
+            const parsedCsvTrades = validRows.map((row) => {
               const pnlVal = parseFloat(row["Realised P&L"]);
               const feeVal = parseFloat(row["Trading Fees"] || "0") * -1;
               const netPnlVal = pnlVal + feeVal;
-              let outcomeVal = "Breakeven";
-              if (netPnlVal > 0) outcomeVal = "Win";
-              else if (netPnlVal < 0) outcomeVal = "Loss";
-              const isDuplicate = trades.some(
-                (t) => t.pair_instrument === pair && t.date === dateStr && Math.abs(t.pnl_usd - pnlVal) < 0.01
-              );
-              if (isDuplicate) {
-                duplicateCount++;
-                continue;
-              }
-              const response = await authFetch("/api/trades", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  pair_instrument: pair,
-                  date: dateStr,
-                  market: marketVal,
-                  direction: dirVal,
-                  session: "",
-                  setup_type: "",
-                  confluences: [],
-                  mistakes: [],
-                  pnl_usd: pnlVal,
-                  fee_usd: feeVal,
-                  net_pnl_usd: netPnlVal,
-                  net_daily_amount_usd: 0,
-                  outcome: outcomeVal,
-                  screenshot_url: "",
-                  notes: ""
-                })
-              });
-              if (response.ok) {
-                importCount++;
-              } else {
-                console.error("Failed to import row: ", row);
-              }
-            }
+              return {
+                pair_instrument: (row["Contract"] || "").trim().toUpperCase(),
+                date: (row["Time"] || "").substring(0, 10),
+                market: "Crypto",
+                direction: row["Side"] === "buy" ? "Long" : "Short",
+                pnl_usd: pnlVal,
+                fee_usd: feeVal,
+                net_pnl_usd: netPnlVal,
+                outcome: netPnlVal > 0 ? "Win" : netPnlVal < 0 ? "Loss" : "Breakeven",
+                notes: ""
+              };
+            });
+            const { importCount, duplicateCount } = await importParsedTrades(parsedCsvTrades);
             showToast(`Imported ${importCount} new trades (${duplicateCount} duplicates skipped).`, "success");
             setIsCsvModalOpen(false);
             setCsvFile(null);

@@ -146,14 +146,10 @@ class TestTradesAndJournal(unittest.TestCase):
         self.assertEqual(s["winRate"], 50.0)
         self.assertEqual(s["totalFees"], 15.0)
 
-        # Charts & fees analytics
+        # Charts analytics
         charts = self.client.get("/api/journal/analytics/charts", headers=self.headers)
         self.assertEqual(charts.status_code, 200)
         self.assertEqual(charts.json()["mostCommonMistakes"][0]["mistake"], "Early Entry")
-
-        fees = self.client.get("/api/journal/analytics/fees", headers=self.headers)
-        self.assertEqual(fees.status_code, 200)
-        self.assertEqual(fees.json()["totalFees"], 15.0)
 
         # Bulk rule checks on trade 1
         rules = self.client.get("/rules/", headers=self.headers).json()

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from database import get_db
 from models import (
@@ -24,7 +24,7 @@ from schemas import (
     RuleCheckBulk,
     RuleCheckOut
 )
-from routers.auth import get_current_user
+from dependencies import get_current_user
 from redis_client import redis_client
 from typing import List, Optional
 import datetime
@@ -36,21 +36,17 @@ import requests
 
 router = APIRouter(prefix="/journal", tags=["Journal Elements"])
 
-def get_user(authorization: str = Header(...), db: Session = Depends(get_db)):
-    token = authorization.replace("Bearer ", "")
-    return get_current_user(token, db)
-
 # ── Daily Notes ───────────────────────────────────────────────
 
 @router.get("/daily_notes", response_model=List[DailyNoteOut])
-def get_daily_notes(date: Optional[str] = None, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def get_daily_notes(date: Optional[str] = None, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if date:
         note = db.query(JournalDailyNote).filter(JournalDailyNote.user_id == user.id, JournalDailyNote.date == date).first()
         return [note] if note else []
     return db.query(JournalDailyNote).filter(JournalDailyNote.user_id == user.id).order_by(JournalDailyNote.date.desc()).all()
 
 @router.post("/daily_notes", response_model=DailyNoteOut)
-def upsert_daily_note(data: DailyNoteUpsert, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def upsert_daily_note(data: DailyNoteUpsert, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     note = db.query(JournalDailyNote).filter(JournalDailyNote.user_id == user.id, JournalDailyNote.date == data.date).first()
     if note:
         note.pre_market_note = data.pre_market_note or ""
@@ -76,14 +72,14 @@ def upsert_daily_note(data: DailyNoteUpsert, user: User = Depends(get_user), db:
 # ── Weekly Goals ──────────────────────────────────────────────
 
 @router.get("/weekly_goals", response_model=List[WeeklyGoalOut])
-def get_weekly_goals(week_start: Optional[str] = None, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def get_weekly_goals(week_start: Optional[str] = None, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if week_start:
         goal = db.query(JournalWeeklyGoal).filter(JournalWeeklyGoal.user_id == user.id, JournalWeeklyGoal.week_start == week_start).first()
         return [goal] if goal else []
     return db.query(JournalWeeklyGoal).filter(JournalWeeklyGoal.user_id == user.id).order_by(JournalWeeklyGoal.week_start.desc()).all()
 
 @router.post("/weekly_goals", response_model=WeeklyGoalOut)
-def upsert_weekly_goal(data: WeeklyGoalUpsert, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def upsert_weekly_goal(data: WeeklyGoalUpsert, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     goal = db.query(JournalWeeklyGoal).filter(JournalWeeklyGoal.user_id == user.id, JournalWeeklyGoal.week_start == data.week_start).first()
     if goal:
         if data.goal_text is not None:
@@ -126,11 +122,11 @@ def upsert_weekly_goal(data: WeeklyGoalUpsert, user: User = Depends(get_user), d
 # ── Account Balances ──────────────────────────────────────────
 
 @router.get("/account_balance", response_model=List[AccountBalanceOut])
-def get_account_balances(user: User = Depends(get_user), db: Session = Depends(get_db)):
+def get_account_balances(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return db.query(JournalAccountBalance).filter(JournalAccountBalance.user_id == user.id).order_by(JournalAccountBalance.date.asc(), JournalAccountBalance.id.asc()).all()
 
 @router.post("/account_balance", response_model=AccountBalanceOut)
-def create_account_balance(data: AccountBalanceCreate, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def create_account_balance(data: AccountBalanceCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     balance = JournalAccountBalance(
         user_id=user.id,
         date=data.date,
@@ -143,7 +139,7 @@ def create_account_balance(data: AccountBalanceCreate, user: User = Depends(get_
     return balance
 
 @router.delete("/account_balance/{balance_id}")
-def delete_account_balance(balance_id: int, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def delete_account_balance(balance_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     balance = db.query(JournalAccountBalance).filter(JournalAccountBalance.id == balance_id, JournalAccountBalance.user_id == user.id).first()
     if not balance:
         raise HTTPException(status_code=404, detail="Account balance entry not found")
@@ -294,7 +290,7 @@ def get_market_events(
     impact: Optional[str] = None,
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
-    user: User = Depends(get_user),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     if should_sync_calendar(user.id):
@@ -314,7 +310,7 @@ def get_market_events(
     return query.order_by(JournalMarketEvent.date.desc(), JournalMarketEvent.time.desc()).all()
 
 @router.post("/market_events", response_model=MarketEventOut)
-def create_market_event(data: MarketEventCreate, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def create_market_event(data: MarketEventCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     # Duplicate check: skip if same date + title already exists for this user
     duplicate = db.query(JournalMarketEvent).filter(
         JournalMarketEvent.user_id == user.id,
@@ -342,7 +338,7 @@ def create_market_event(data: MarketEventCreate, user: User = Depends(get_user),
     return event
 
 @router.put("/market_events/{event_id}", response_model=MarketEventOut)
-def update_market_event(event_id: int, data: MarketEventUpdate, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def update_market_event(event_id: int, data: MarketEventUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     event = db.query(JournalMarketEvent).filter(JournalMarketEvent.id == event_id, JournalMarketEvent.user_id == user.id).first()
     if not event:
         raise HTTPException(status_code=404, detail="Market event not found.")
@@ -371,7 +367,7 @@ def update_market_event(event_id: int, data: MarketEventUpdate, user: User = Dep
     return event
 
 @router.delete("/market_events/{event_id}")
-def delete_market_event(event_id: int, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def delete_market_event(event_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     event = db.query(JournalMarketEvent).filter(JournalMarketEvent.id == event_id, JournalMarketEvent.user_id == user.id).first()
     if not event:
         raise HTTPException(status_code=404, detail="Market event not found.")
@@ -380,7 +376,7 @@ def delete_market_event(event_id: int, user: User = Depends(get_user), db: Sessi
     return {"success": True, "message": "Event deleted successfully."}
 
 @router.delete("/market_events")
-def clear_market_events(user: User = Depends(get_user), db: Session = Depends(get_db)):
+def clear_market_events(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     db.query(JournalMarketEvent).filter(JournalMarketEvent.user_id == user.id).delete()
     db.commit()
     update_sync_timestamp(user.id, success=True)
@@ -389,11 +385,11 @@ def clear_market_events(user: User = Depends(get_user), db: Session = Depends(ge
 # ── Bulk Rule Checks Audits ───────────────────────────────────
 
 @router.get("/rule_checks", response_model=List[RuleCheckOut])
-def get_rule_checks(user: User = Depends(get_user), db: Session = Depends(get_db)):
+def get_rule_checks(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return db.query(JournalRuleCheck).join(JournalTrade).filter(JournalTrade.user_id == user.id).order_by(JournalRuleCheck.created_at.desc()).all()
 
 @router.post("/rule_checks/bulk")
-def bulk_rule_checks(data: RuleCheckBulk, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def bulk_rule_checks(data: RuleCheckBulk, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     trade = db.query(JournalTrade).filter(JournalTrade.id == data.trade_id, JournalTrade.user_id == user.id).first()
     if not trade:
         raise HTTPException(status_code=404, detail="Trade not found.")

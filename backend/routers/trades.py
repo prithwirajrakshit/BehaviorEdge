@@ -1,9 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException, Header
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from database import get_db
 from models import Trade, User
 from schemas import TradeCreate, TradeOut
-from routers.auth import get_current_user
+from dependencies import get_current_user
 from scoring import compute_discipline_score, calculate_rdi, calculate_evi, detect_biases, check_consecutive_losses
 from typing import List
 import datetime
@@ -11,12 +11,8 @@ import json
 
 router = APIRouter(prefix="/trades", tags=["Trades"])
 
-def get_user(authorization: str = Header(...), db: Session = Depends(get_db)):
-    token = authorization.replace("Bearer ", "")
-    return get_current_user(token, db)
-
 @router.post("/", response_model=TradeOut)
-def log_trade(trade: TradeCreate, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def log_trade(trade: TradeCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     # Fetch all past trades for this user
     past_trades = db.query(Trade).filter(
         Trade.user_id == user.id
@@ -114,13 +110,13 @@ def log_trade(trade: TradeCreate, user: User = Depends(get_user), db: Session = 
     return new_trade
 
 @router.get("/", response_model=List[TradeOut])
-def get_trades(limit: int = 100, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def get_trades(limit: int = 100, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return db.query(Trade).filter(
         Trade.user_id == user.id
     ).order_by(Trade.timestamp.asc()).limit(limit).all()
 
 @router.get("/today", response_model=List[TradeOut])
-def get_today_trades(user: User = Depends(get_user), db: Session = Depends(get_db)):
+def get_today_trades(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     today = datetime.datetime.utcnow().date()
     return db.query(Trade).filter(
         Trade.user_id == user.id,
@@ -128,7 +124,7 @@ def get_today_trades(user: User = Depends(get_user), db: Session = Depends(get_d
     ).order_by(Trade.timestamp.asc()).all()
 
 @router.delete("/{trade_id}")
-def delete_trade(trade_id: int, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def delete_trade(trade_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     trade = db.query(Trade).filter(Trade.id == trade_id, Trade.user_id == user.id).first()
     if not trade:
         raise HTTPException(status_code=404, detail="Trade not found")

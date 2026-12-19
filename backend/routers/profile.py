@@ -1,25 +1,18 @@
-from fastapi import APIRouter, Depends, Header, UploadFile, File, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from sqlalchemy.orm import Session
 from database import get_db
 from models import Profile, User
 from schemas import ProfileCreate, ProfileOut, UserOut, UserIdentityUpdate, PasswordChange
-from routers.auth import get_current_user, hash_password, verify_password
-from dependencies import sync_supabase_password
+from routers.auth import hash_password, verify_password
+from dependencies import get_current_user, sync_supabase_password
 import base64
 import os
 
 router = APIRouter(prefix="/profile", tags=["Profile"])
 
-AVATAR_DIR = "avatars"
-os.makedirs(AVATAR_DIR, exist_ok=True)
-
-def get_user(authorization: str = Header(...), db: Session = Depends(get_db)):
-    token = authorization.replace("Bearer ", "")
-    return get_current_user(token, db)
-
 # ── Get full profile (risk params + user identity) ────────────────────────────
 @router.get("/", response_model=ProfileOut)
-def get_profile(user: User = Depends(get_user), db: Session = Depends(get_db)):
+def get_profile(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     profile = db.query(Profile).filter(Profile.user_id == user.id).first()
     if not profile:
         profile = Profile(user_id=user.id, capital=10000, risk_percent=1.0, daily_max_loss=300, trading_style="Day Trading")
@@ -29,7 +22,7 @@ def get_profile(user: User = Depends(get_user), db: Session = Depends(get_db)):
     return profile
 
 @router.post("/", response_model=ProfileOut)
-def save_profile(data: ProfileCreate, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def save_profile(data: ProfileCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     profile = db.query(Profile).filter(Profile.user_id == user.id).first()
     if profile:
         profile.capital = data.capital
@@ -46,11 +39,11 @@ def save_profile(data: ProfileCreate, user: User = Depends(get_user), db: Sessio
 
 # ── Get / update user identity ────────────────────────────────────────────────
 @router.get("/me", response_model=UserOut)
-def get_me(user: User = Depends(get_user), db: Session = Depends(get_db)):
+def get_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return user
 
 @router.put("/me", response_model=UserOut)
-def update_me(data: UserIdentityUpdate, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def update_me(data: UserIdentityUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if data.email and data.email != user.email:
         existing = db.query(User).filter(User.email == data.email).first()
         if existing:
@@ -68,7 +61,7 @@ def update_me(data: UserIdentityUpdate, user: User = Depends(get_user), db: Sess
 
 # ── Change password ───────────────────────────────────────────────────────────
 @router.post("/change-password")
-def change_password(data: PasswordChange, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def change_password(data: PasswordChange, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if not user.password_hash:
         raise HTTPException(
             status_code=400,
@@ -87,7 +80,7 @@ def change_password(data: PasswordChange, user: User = Depends(get_user), db: Se
 MAX_AVATAR_BYTES = 5 * 1024 * 1024
 
 @router.post("/avatar", response_model=UserOut)
-async def upload_avatar(file: UploadFile = File(...), user: User = Depends(get_user), db: Session = Depends(get_db)):
+async def upload_avatar(file: UploadFile = File(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if not file.content_type or not file.content_type.startswith("image/"):
         raise HTTPException(status_code=400, detail="File must be an image")
     if file.size and file.size > MAX_AVATAR_BYTES:
@@ -106,7 +99,7 @@ async def upload_avatar(file: UploadFile = File(...), user: User = Depends(get_u
 
 # ── Delete avatar ─────────────────────────────────────────────────────────────
 @router.delete("/avatar", response_model=UserOut)
-def delete_avatar(user: User = Depends(get_user), db: Session = Depends(get_db)):
+def delete_avatar(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     user.avatar_url = None
     db.commit()
     db.refresh(user)

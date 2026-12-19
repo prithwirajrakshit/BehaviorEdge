@@ -38,6 +38,12 @@ import {
 import { GlowCard } from "../GlowCard";
 import { calculateStreak } from "./utils/streak";
 import { getEventTimeISTandEST, getEventTimestamp } from "./utils/calendarTime";
+import {
+  CHART_TOOLTIP_STYLE,
+  AXIS_TICK,
+  RECESSED_BOX_STYLE,
+  getSummaryCurrencySymbol
+} from "./utils/constants";
 import { PerformanceDashboardSkeleton } from "../ui/Skeleton";
 
 function calculateDrawdownMetrics(trades, initialBalance = 1e4) {
@@ -81,30 +87,17 @@ function calculateDrawdownMetrics(trades, initialBalance = 1e4) {
   };
 }
 
-const CHART_TOOLTIP_STYLE = {
-  backgroundColor: "var(--bg-card)",
-  backdropFilter: "blur(12px)",
-  WebkitBackdropFilter: "blur(12px)",
-  borderColor: "var(--border-bright)",
-  borderRadius: "10px",
-  boxShadow: "0 4px 24px rgba(124,58,237,0.15)",
-  borderWidth: "1px",
-  padding: "10px 14px",
-  fontFamily: "JetBrains Mono, monospace",
-  fontSize: "0.7rem"
-};
-
-const AXIS_TICK = {
-  fill: "var(--text-secondary)",
-  fontSize: 10,
-  fontFamily: "JetBrains Mono, monospace"
-};
-
-const RECESSED_BOX_STYLE = {
-  background: "var(--bg-base)",
-  border: "1px solid var(--border)",
-  borderRadius: 10
-};
+function ChartGlowFilter({ id, stdDeviation = 3.5 }) {
+  return (
+    <filter id={id} x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation={stdDeviation} result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  );
+}
 
 function MetricTile({ label, value, sub, color, icon: Icon, barPct, barColor }) {
   const colorVar =
@@ -271,9 +264,7 @@ export default function DashboardView({ showToast, onNavigate }) {
   const todayStr = (/* @__PURE__ */ new Date()).toISOString().substring(0, 10);
   const todayTrades = trades.filter((t) => t.date === todayStr);
   const todaysNetPnl = todayTrades.reduce((acc, t) => acc + (t.net_pnl_usd || 0), 0);
-  const allStockOrOptions =
-    trades.length > 0 && trades.every((t) => t.market === "Stocks" || t.market === "Options");
-  const currencySymbol = allStockOrOptions ? "₹" : "$";
+  const currencySymbol = getSummaryCurrencySymbol(trades);
 
   const dailyLossLimit =
     profile && profile.daily_max_loss
@@ -783,13 +774,7 @@ export default function DashboardView({ showToast, onNavigate }) {
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={charts.cumulativePnl} margin={{ left: -10, right: 10, top: 10, bottom: 5 }}>
                   <defs>
-                    <filter id="perfLineGlow" x="-20%" y="-20%" width="140%" height="140%">
-                      <feGaussianBlur stdDeviation="4" result="blur" />
-                      <feMerge>
-                        <feMergeNode in="blur" />
-                        <feMergeNode in="SourceGraphic" />
-                      </feMerge>
-                    </filter>
+                    <ChartGlowFilter id="perfLineGlow" stdDeviation={4} />
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.2} />
                   <XAxis dataKey="date" stroke="var(--border)" tick={AXIS_TICK} />
@@ -838,13 +823,7 @@ export default function DashboardView({ showToast, onNavigate }) {
                       <stop offset="0%" stopColor="#f43f5e" stopOpacity={0.9} />
                       <stop offset="100%" stopColor="#be123c" stopOpacity={0.4} />
                     </linearGradient>
-                    <filter id="dailyBarGlow" x="-20%" y="-20%" width="140%" height="140%">
-                      <feGaussianBlur stdDeviation="3.5" result="blur" />
-                      <feMerge>
-                        <feMergeNode in="blur" />
-                        <feMergeNode in="SourceGraphic" />
-                      </feMerge>
-                    </filter>
+                    <ChartGlowFilter id="dailyBarGlow" />
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.2} vertical={false} />
                   <XAxis dataKey="date" stroke="var(--border)" tick={AXIS_TICK} />
@@ -880,13 +859,7 @@ export default function DashboardView({ showToast, onNavigate }) {
                     <stop offset="0%" stopColor="#c084fc" stopOpacity={0.9} />
                     <stop offset="100%" stopColor="#7c3aed" stopOpacity={0.4} />
                   </linearGradient>
-                  <filter id="sessionBarGlow" x="-20%" y="-20%" width="140%" height="140%">
-                    <feGaussianBlur stdDeviation="3.5" result="blur" />
-                    <feMerge>
-                      <feMergeNode in="blur" />
-                      <feMergeNode in="SourceGraphic" />
-                    </feMerge>
-                  </filter>
+                  <ChartGlowFilter id="sessionBarGlow" />
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.2} vertical={false} />
                 <XAxis dataKey="session" stroke="var(--border)" tick={AXIS_TICK} />
@@ -926,13 +899,7 @@ export default function DashboardView({ showToast, onNavigate }) {
                       <stop offset="0%" stopColor="#be123c" stopOpacity={0.4} />
                       <stop offset="100%" stopColor="#f43f5e" stopOpacity={0.9} />
                     </linearGradient>
-                    <filter id="setupBarGlow" x="-20%" y="-20%" width="140%" height="140%">
-                      <feGaussianBlur stdDeviation="3.5" result="blur" />
-                      <feMerge>
-                        <feMergeNode in="blur" />
-                        <feMergeNode in="SourceGraphic" />
-                      </feMerge>
-                    </filter>
+                    <ChartGlowFilter id="setupBarGlow" />
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.2} />
                   <YAxis dataKey="setup" stroke="var(--border)" tick={AXIS_TICK} type="category" width={80} />
@@ -973,13 +940,7 @@ export default function DashboardView({ showToast, onNavigate }) {
                       <stop offset="0%" stopColor="#be123c" stopOpacity={0.4} />
                       <stop offset="100%" stopColor="#f43f5e" stopOpacity={0.9} />
                     </linearGradient>
-                    <filter id="mistakeBarGlowPerf" x="-20%" y="-20%" width="140%" height="140%">
-                      <feGaussianBlur stdDeviation="3.5" result="blur" />
-                      <feMerge>
-                        <feMergeNode in="blur" />
-                        <feMergeNode in="SourceGraphic" />
-                      </feMerge>
-                    </filter>
+                    <ChartGlowFilter id="mistakeBarGlowPerf" />
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.2} />
                   <YAxis dataKey="mistake" stroke="var(--border)" tick={AXIS_TICK} type="category" width={100} />
@@ -1063,13 +1024,7 @@ export default function DashboardView({ showToast, onNavigate }) {
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
                       <defs>
-                        <filter id="donutGlow" x="-20%" y="-20%" width="140%" height="140%">
-                          <feGaussianBlur stdDeviation="3" result="blur" />
-                          <feMerge>
-                            <feMergeNode in="blur" />
-                            <feMergeNode in="SourceGraphic" />
-                          </feMerge>
-                        </filter>
+                        <ChartGlowFilter id="donutGlow" stdDeviation={3} />
                       </defs>
                       <Pie
                         data={donutData}

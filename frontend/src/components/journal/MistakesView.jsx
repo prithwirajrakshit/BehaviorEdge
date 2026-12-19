@@ -9,53 +9,24 @@ import {
 } from "recharts";
 import { AlertOctagon, ShieldAlert, TrendingUp, Award, Ban, DollarSign } from "lucide-react";
 import { GlowCard } from "../GlowCard";
-
-const CHART_TOOLTIP_STYLE = {
-  backgroundColor: "var(--bg-card)",
-  backdropFilter: "blur(12px)",
-  WebkitBackdropFilter: "blur(12px)",
-  borderColor: "var(--border-bright)",
-  borderRadius: "10px",
-  boxShadow: "0 4px 24px rgba(124,58,237,0.15)",
-  borderWidth: "1px",
-  padding: "10px 14px",
-  fontFamily: "JetBrains Mono, monospace",
-  fontSize: "0.7rem"
-};
-
-const AXIS_TICK = {
-  fill: "var(--text-secondary)",
-  fontSize: 10,
-  fontFamily: "JetBrains Mono, monospace"
-};
-
-const RECESSED_BOX_STYLE = {
-  background: "var(--bg-base)",
-  border: "1px solid var(--border)",
-  borderRadius: 10
-};
+import {
+  CHART_TOOLTIP_STYLE,
+  AXIS_TICK,
+  RECESSED_BOX_STYLE,
+  getCurrencySymbol,
+  getSummaryCurrencySymbol,
+  formatSignedMoney
+} from "./utils/constants";
 
 function getTradeMistakes(trade) {
   return (trade.mistakes || []).filter((m) => m && m !== "No Mistake");
-}
-
-function getCurrencySymbol(market) {
-  return market === "Stocks" || market === "Options" ? "₹" : "$";
-}
-
-function formatSignedMoney(value, symbol) {
-  const abs = Math.abs(value).toFixed(2);
-  return value >= 0 ? `+${symbol}${abs}` : `-${symbol}${abs}`;
 }
 
 export default function MistakesView({ trades = [] }) {
   const tradesWithMistakes = trades.filter((t) => getTradeMistakes(t).length > 0);
   const cleanTrades = trades.filter((t) => getTradeMistakes(t).length === 0);
 
-  const allStockOrOptions =
-    trades.length > 0 &&
-    trades.every((t) => t.market === "Stocks" || t.market === "Options");
-  const summarySymbol = allStockOrOptions ? "₹" : "$";
+  const summarySymbol = getSummaryCurrencySymbol(trades);
 
   const mistakeRate =
     trades.length > 0 ? ((tradesWithMistakes.length / trades.length) * 100).toFixed(1) : "0.0";

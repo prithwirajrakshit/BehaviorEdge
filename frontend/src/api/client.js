@@ -14,11 +14,6 @@ api.interceptors.request.use((config) => {
   return config
 })
 
-// Auth
-export const signup = (data) => api.post('/auth/signup', data)
-export const login = (data) => api.post('/auth/login', data)
-export const googleLogin = (data) => api.post('/auth/google-login', data)
-
 // Forgot Password (OTP Flow)
 export const forgotPassword = (data) => api.post('/auth/forgot-password', data)
 export const verifyOtp = (data) => api.post('/auth/verify-otp', data)
@@ -31,9 +26,6 @@ export const saveProfile = (data) => api.post('/profile/', data)
 
 // Trades
 export const getTrades = () => api.get('/trades/')
-export const logTrade = (data) => api.post('/trades/', data)
-export const getTodayTrades = () => api.get('/trades/today')
-export const deleteTrade = (id) => api.delete(`/trades/${id}`)
 
 // AI Coach
 export const sendMessage = (data) => api.post('/coach/chat', data)
@@ -47,9 +39,6 @@ export const getMonthlySummary = (y, m) => api.get(`/dashboard/monthly-summary?y
 
 // Rules
 export const getRules = () => api.get('/rules/')
-export const addRule = (data) => api.post('/rules/', data)
-export const updateRule = (id, data) => api.put(`/rules/${id}`, data)
-export const deleteRule = (id) => api.delete(`/rules/${id}`)
 
 export default api
 

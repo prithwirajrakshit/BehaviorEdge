@@ -1,23 +1,19 @@
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from database import get_db
 from models import Rule, User
 from schemas import RuleCreate, RuleOut, RuleUpdate
-from routers.auth import get_current_user
+from dependencies import get_current_user
 from typing import List
 
 router = APIRouter(prefix="/rules", tags=["Rules"])
 
-def get_user(authorization: str = Header(...), db: Session = Depends(get_db)):
-    token = authorization.replace("Bearer ", "")
-    return get_current_user(token, db)
-
 @router.get("/", response_model=List[RuleOut])
-def get_rules(user: User = Depends(get_user), db: Session = Depends(get_db)):
+def get_rules(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return db.query(Rule).filter(Rule.user_id == user.id).all()
 
 @router.post("/", response_model=RuleOut)
-def add_rule(data: RuleCreate, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def add_rule(data: RuleCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     rule = Rule(
         user_id=user.id,
         rule_text=data.rule_text,
@@ -30,7 +26,7 @@ def add_rule(data: RuleCreate, user: User = Depends(get_user), db: Session = Dep
     return rule
 
 @router.put("/{rule_id}", response_model=RuleOut)
-def update_rule(rule_id: int, data: RuleUpdate, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def update_rule(rule_id: int, data: RuleUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     rule = db.query(Rule).filter(Rule.id == rule_id, Rule.user_id == user.id).first()
     if not rule:
         raise HTTPException(status_code=404, detail="Rule not found")
@@ -47,7 +43,7 @@ def update_rule(rule_id: int, data: RuleUpdate, user: User = Depends(get_user), 
     return rule
 
 @router.delete("/{rule_id}")
-def delete_rule(rule_id: int, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def delete_rule(rule_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     rule = db.query(Rule).filter(Rule.id == rule_id, Rule.user_id == user.id).first()
     if not rule:
         raise HTTPException(status_code=404, detail="Rule not found")

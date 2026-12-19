@@ -17,3 +17,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Runtime cache & personal notes
+backend/last_calendar_fetch.json

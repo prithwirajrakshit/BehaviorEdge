@@ -1,19 +1,15 @@
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from database import get_db
 from models import Trade, User
 from schemas import DashboardStats
-from routers.auth import get_current_user
+from dependencies import get_current_user
 import datetime
 
 router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
 
-def get_user(authorization: str = Header(...), db: Session = Depends(get_db)):
-    token = authorization.replace("Bearer ", "")
-    return get_current_user(token, db)
-
 @router.get("/stats", response_model=DashboardStats)
-def get_stats(user: User = Depends(get_user), db: Session = Depends(get_db)):
+def get_stats(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     trades = (
         db.query(Trade)
         .filter(Trade.user_id == user.id)
@@ -46,7 +42,7 @@ def get_stats(user: User = Depends(get_user), db: Session = Depends(get_db)):
     )
 
 @router.get("/calendar")
-def get_calendar(year: int, month: int, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def get_calendar(year: int, month: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     trades = db.query(Trade).filter(Trade.user_id == user.id).all()
     day_data = {}
 
@@ -61,7 +57,7 @@ def get_calendar(year: int, month: int, user: User = Depends(get_user), db: Sess
     return day_data
 
 @router.get("/monthly-summary")
-def get_monthly_summary(year: int, month: int, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def get_monthly_summary(year: int, month: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     trades = db.query(Trade).filter(Trade.user_id == user.id).all()
     month_trades = [t for t in trades if t.timestamp.year == year and t.timestamp.month == month]
 

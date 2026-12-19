@@ -204,7 +204,7 @@ export default function AddTradeForm({
     }
     showToast(`Deleted trade quality preset: ${item}`, "success");
   };
-  const [initialRisk] = useState("100");
+  const DEFAULT_RISK_USD = 100;
   const [isStreakBannerDismissed, setIsStreakBannerDismissed] = useState(() => {
     const today = (/* @__PURE__ */ new Date()).toISOString().substring(0, 10);
     return localStorage.getItem("dismissed_loss_streak_date") === today;
@@ -301,17 +301,16 @@ export default function AddTradeForm({
     setNetPnl(parseFloat((pVal + fVal).toFixed(2)));
   }, [pnl, fee]);
   useEffect(() => {
-    const rVal = parseFloat(initialRisk) || 0;
     const fVal = parseFloat(fee) || 0;
     const absNetPnl = Math.abs(netPnl);
-    const divisor = Math.abs(fVal + rVal);
+    const divisor = Math.abs(fVal + DEFAULT_RISK_USD);
     if (divisor > 0 && absNetPnl > 0) {
       const calc = absNetPnl / divisor;
       setActualRR(calc.toFixed(2));
     } else {
       setActualRR("0");
     }
-  }, [netPnl, fee, initialRisk]);
+  }, [netPnl, fee]);
   const toggleConfluence = (item) => {
     if (selectedConfluences.includes(item)) {
       setSelectedConfluences(selectedConfluences.filter((c) => c !== item));
@@ -367,19 +366,25 @@ export default function AddTradeForm({
       setPendingPayload(null);
     }
   };
-  const handleConfirmChecklist = () => {
+  const buildRuleChecks = (checksSource) => {
     const list = activeRules.map((r) => ({
       rule_id: r.id,
-      was_followed: ruleChecksMap[r.id] ? 1 : 0
+      was_followed: checksSource ? (checksSource[r.id] ? 1 : 0) : 1
     }));
     const followedCount = list.filter((item) => item.was_followed === 1).length;
-    const brokenCount = list.filter((item) => item.was_followed === 0).length;
-    const payloadWithCounts = {
+    return {
+      list,
+      followedCount,
+      brokenCount: list.length - followedCount
+    };
+  };
+  const handleConfirmChecklist = () => {
+    const { list, followedCount, brokenCount } = buildRuleChecks(ruleChecksMap);
+    commitSave({
       ...pendingPayload,
       rules_followed_count: followedCount,
       rules_broken_count: brokenCount
-    };
-    commitSave(payloadWithCounts, list);
+    }, list);
   };
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -412,12 +417,7 @@ export default function AddTradeForm({
       pre_trade_approved: preTradeApproved
     };
     if (skipChecklistModal) {
-      const list = activeRules.map((r) => ({
-        rule_id: r.id,
-        was_followed: initialRuleChecks ? (initialRuleChecks[r.id] ? 1 : 0) : 1
-      }));
-      const followedCount = list.filter((item) => item.was_followed === 1).length;
-      const brokenCount = list.filter((item) => item.was_followed === 0).length;
+      const { list, followedCount, brokenCount } = buildRuleChecks(initialRuleChecks);
       await commitSave({
         ...payload,
         rules_followed_count: followedCount,

@@ -2,12 +2,7 @@ import { authFetch } from "./utils/authFetch";
 import { useState, useEffect } from "react";
 import { Award, Calendar, Zap, CheckCircle, ShieldCheck } from "lucide-react";
 import { GlowCard } from "../GlowCard";
-
-const RECESSED_BOX_STYLE = {
-  background: "var(--bg-base)",
-  border: "1px solid var(--border)",
-  borderRadius: 10
-};
+import { RECESSED_BOX_STYLE } from "./utils/constants";
 
 export default function GoalsView({ trades = [], showToast }) {
   const [goals, setGoals] = useState([]);

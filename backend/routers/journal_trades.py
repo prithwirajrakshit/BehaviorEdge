@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from database import get_db
 from models import User, JournalTrade, JournalRuleCheck, Rule
@@ -7,16 +7,12 @@ from schemas import (
     JournalTradeUpdate,
     JournalTradeOut
 )
-from routers.auth import get_current_user
+from dependencies import get_current_user
 from typing import List, Optional
 import json
 import datetime
 
 router = APIRouter(prefix="/journal", tags=["Journal Trades"])
-
-def get_user(authorization: str = Header(...), db: Session = Depends(get_db)):
-    token = authorization.replace("Bearer ", "")
-    return get_current_user(token, db)
 
 def sync_journal_trade_to_platform(
     jt: JournalTrade,
@@ -213,7 +209,7 @@ def get_trades(
     direction: Optional[str] = None,
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
-    user: User = Depends(get_user),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     query = db.query(JournalTrade).filter(JournalTrade.user_id == user.id)
@@ -234,14 +230,14 @@ def get_trades(
     return [format_trade_out(t) for t in trades]
 
 @router.get("/trades/{trade_id}", response_model=JournalTradeOut)
-def get_trade(trade_id: int, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def get_trade(trade_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     trade = db.query(JournalTrade).filter(JournalTrade.id == trade_id, JournalTrade.user_id == user.id).first()
     if not trade:
         raise HTTPException(status_code=404, detail="Trade not found")
     return format_trade_out(trade)
 
 @router.post("/trades", response_model=JournalTradeOut)
-def create_trade(data: JournalTradeCreate, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def create_trade(data: JournalTradeCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     pnl_usd = data.pnl_usd or 0.0
     fee_usd = data.fee_usd or 0.0
     net_pnl_usd = data.net_pnl_usd if data.net_pnl_usd is not None else (pnl_usd + fee_usd)
@@ -288,7 +284,7 @@ def create_trade(data: JournalTradeCreate, user: User = Depends(get_user), db: S
     return format_trade_out(trade, behavioral_metrics=behavioral_metrics)
 
 @router.put("/trades/{trade_id}", response_model=JournalTradeOut)
-def update_trade(trade_id: int, data: JournalTradeUpdate, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def update_trade(trade_id: int, data: JournalTradeUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     trade = db.query(JournalTrade).filter(JournalTrade.id == trade_id, JournalTrade.user_id == user.id).first()
     if not trade:
         raise HTTPException(status_code=404, detail="Trade not found")
@@ -348,7 +344,7 @@ def update_trade(trade_id: int, data: JournalTradeUpdate, user: User = Depends(g
     return format_trade_out(trade)
 
 @router.delete("/trades/{trade_id}")
-def delete_trade(trade_id: int, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def delete_trade(trade_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     trade = db.query(JournalTrade).filter(JournalTrade.id == trade_id, JournalTrade.user_id == user.id).first()
     if not trade:
         raise HTTPException(status_code=404, detail="Trade not found")
@@ -370,7 +366,7 @@ def delete_trade(trade_id: int, user: User = Depends(get_user), db: Session = De
     return {"success": True, "message": "Trade deleted successfully"}
 
 @router.delete("/trades")
-def clear_trades(user: User = Depends(get_user), db: Session = Depends(get_db)):
+def clear_trades(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     try:
         from models import Trade
         db.query(Trade).filter(Trade.user_id == user.id).delete()
@@ -384,7 +380,7 @@ def clear_trades(user: User = Depends(get_user), db: Session = Depends(get_db)):
 # ── Analytics & Charts ────────────────────────────────────────
 
 @router.get("/analytics/summary")
-def get_analytics_summary(user: User = Depends(get_user), db: Session = Depends(get_db)):
+def get_analytics_summary(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     trades = db.query(JournalTrade).filter(JournalTrade.user_id == user.id).all()
     total_trades = len(trades)
     total_net_pnl = 0.0
@@ -430,7 +426,7 @@ def get_analytics_summary(user: User = Depends(get_user), db: Session = Depends(
     }
 
 @router.get("/analytics/charts")
-def get_analytics_charts(user: User = Depends(get_user), db: Session = Depends(get_db)):
+def get_analytics_charts(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     trades = db.query(JournalTrade).filter(JournalTrade.user_id == user.id).order_by(JournalTrade.date.asc(), JournalTrade.id.asc()).all()
 
     # 1. Cumulative PnL Curve & Daily PnL Bar Chart
@@ -561,73 +557,4 @@ def get_analytics_charts(user: User = Depends(get_user), db: Session = Depends(g
         "winRateByDirection": win_rate_by_direction,
         "confluencesPerformance": confluences_performance,
         "outcomeDistribution": outcome_distribution
-    }
-
-@router.get("/analytics/fees")
-def get_analytics_fees(user: User = Depends(get_user), db: Session = Depends(get_db)):
-    trades = db.query(JournalTrade).filter(JournalTrade.user_id == user.id).order_by(JournalTrade.date.asc(), JournalTrade.id.asc()).all()
-
-    total_trades = len(trades)
-    total_fees = 0.0
-    biggest_single_fee = 0.0
-    sum_gross_pnl_positive = 0.0
-    daily_fees_map = {}
-    contract_fees_map = {}
-    fees_turned_wins_to_losses = 0
-
-    for t in trades:
-        f_abs = abs(t.fee_usd)
-        total_fees += f_abs
-
-        if f_abs > biggest_single_fee:
-            biggest_single_fee = f_abs
-        if t.pnl_usd > 0:
-            sum_gross_pnl_positive += t.pnl_usd
-
-        daily_fees_map[t.date] = daily_fees_map.get(t.date, 0.0) + f_abs
-        contract_fees_map[t.pair_instrument] = contract_fees_map.get(t.pair_instrument, 0.0) + f_abs
-
-        if t.pnl_usd > 0 and t.net_pnl_usd < 0:
-            fees_turned_wins_to_losses += 1
-
-    average_fee_per_trade = total_fees / total_trades if total_trades > 0 else 0.0
-    fees_percentage_of_gross = (total_fees / sum_gross_pnl_positive * 100.0) if sum_gross_pnl_positive > 0 else 0.0
-
-    sorted_dates = sorted(daily_fees_map.keys())
-    rolling_fees = 0.0
-    cumulative_fees = []
-    daily_fees = []
-    for date in sorted_dates:
-        rolling_fees += daily_fees_map[date]
-        cumulative_fees.append({"date": date, "fees": round(rolling_fees, 2)})
-        daily_fees.append({"date": date, "fees": round(daily_fees_map[date], 2)})
-
-    fees_by_contract = [{"pair": k, "fees": round(v, 2)} for k, v in contract_fees_map.items()]
-    fees_by_contract.sort(key=lambda x: x["fees"], reverse=True)
-
-    most_expensive_day_date = ""
-    most_expensive_day_amount = 0.0
-    for date in sorted_dates:
-        if daily_fees_map[date] > most_expensive_day_amount:
-            most_expensive_day_amount = daily_fees_map[date]
-            most_expensive_day_date = date
-
-    fee_impact = {
-        "feesTurnedWinsToLosses": fees_turned_wins_to_losses,
-        "extraMoneyWithoutFees": round(total_fees, 2),
-        "mostExpensiveTradingDay": {
-            "date": most_expensive_day_date,
-            "amount": round(most_expensive_day_amount, 2)
-        }
-    }
-
-    return {
-        "totalFees": round(total_fees, 2),
-        "averageFeePerTrade": round(average_fee_per_trade, 2),
-        "biggestSingleFee": round(biggest_single_fee, 2),
-        "feesPercentageOfGross": round(fees_percentage_of_gross, 2),
-        "cumulativeFees": cumulative_fees,
-        "dailyFees": daily_fees,
-        "feesByContract": fees_by_contract,
-        "feeImpact": fee_impact
     }

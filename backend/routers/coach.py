@@ -1,9 +1,9 @@
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from database import get_db
 from models import ChatMessage, Trade, JournalTrade, Profile, User
 from schemas import ChatMessageCreate, ChatMessageOut
-from routers.auth import get_current_user
+from dependencies import get_current_user
 from scoring import get_emotion_risk
 from typing import List
 from pydantic import BaseModel
@@ -16,10 +16,6 @@ import os
 load_dotenv()
 
 router = APIRouter(prefix="/coach", tags=["AI Coach"])
-
-def get_user(authorization: str = Header(...), db: Session = Depends(get_db)):
-    token = authorization.replace("Bearer ", "")
-    return get_current_user(token, db)
 
 class PreTradeRequest(BaseModel):
     emotion: str
@@ -98,7 +94,7 @@ def get_gemini_response(system_prompt: str, user_message: str, history=None):
         return f"AI Coach unavailable: {str(e)}"
 
 @router.post("/pre-trade", response_model=PreTradeResponse)
-def pre_trade_check(data: PreTradeRequest, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def pre_trade_check(data: PreTradeRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     trades = db.query(Trade).filter(Trade.user_id == user.id).order_by(Trade.timestamp.asc()).all()
     journal_trades = db.query(JournalTrade).filter(JournalTrade.user_id == user.id).order_by(JournalTrade.date.asc(), JournalTrade.id.asc()).all()
     profile = db.query(Profile).filter(Profile.user_id == user.id).first()
@@ -158,7 +154,7 @@ def pre_trade_check(data: PreTradeRequest, user: User = Depends(get_user), db: S
     )
 
 @router.post("/chat", response_model=ChatMessageOut)
-def chat(data: ChatMessageCreate, user: User = Depends(get_user), db: Session = Depends(get_db)):
+def chat(data: ChatMessageCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     trades = db.query(Trade).filter(Trade.user_id == user.id).order_by(Trade.timestamp.asc()).all()
     journal_trades = db.query(JournalTrade).filter(JournalTrade.user_id == user.id).order_by(JournalTrade.date.asc(), JournalTrade.id.asc()).all()
     profile = db.query(Profile).filter(Profile.user_id == user.id).first()
@@ -179,13 +175,13 @@ def chat(data: ChatMessageCreate, user: User = Depends(get_user), db: Session = 
     return save_ai_msg
 
 @router.get("/history", response_model=List[ChatMessageOut])
-def get_history(user: User = Depends(get_user), db: Session = Depends(get_db)):
+def get_history(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return db.query(ChatMessage).filter(
         ChatMessage.user_id == user.id
     ).order_by(ChatMessage.timestamp.asc()).limit(50).all()
 
 @router.delete("/history")
-def clear_history(user: User = Depends(get_user), db: Session = Depends(get_db)):
+def clear_history(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     db.query(ChatMessage).filter(ChatMessage.user_id == user.id).delete()
     db.commit()
     return {"message": "Chat history cleared"}

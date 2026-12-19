@@ -4,7 +4,6 @@ import time
 import redis
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy.exc import SQLAlchemyError
@@ -72,8 +71,6 @@ with engine.connect() as conn:
             existing_columns_by_table[table_name].add(col_name)
         except Exception as e:
             logger.warning(f"Startup migration warning: {sql} -> {e}")
-
-os.makedirs("avatars", exist_ok=True)
 
 app = FastAPI(
     title="BehaviorEdge API",
@@ -182,7 +179,6 @@ async def global_exception_handler(request: Request, exc: Exception):
     )
 
 # Routers integration
-app.mount("/avatars", StaticFiles(directory="avatars"), name="avatars")
 app.include_router(auth.router)
 app.include_router(trades.router)
 app.include_router(profile.router)

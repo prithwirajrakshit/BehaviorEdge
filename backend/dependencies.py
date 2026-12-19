@@ -3,7 +3,7 @@ import os
 import secrets
 import time
 import httpx
-from fastapi import Depends, HTTPException, Path, Request, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from jose import jwt
@@ -219,27 +219,3 @@ def resolve_user_from_token(token: str, db: Session) -> User:
 
 def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security), db: Session = Depends(get_db)) -> User:
     return resolve_user_from_token(credentials.credentials, db)
-
-# Reusable IDOR protection dependency
-def verify_owner(model):
-    def dependency(
-        id: int = Path(..., description="ID of the resource to access"),
-        db: Session = Depends(get_db),
-        current_user: User = Depends(get_current_user)
-    ):
-        resource = db.query(model).filter(model.id == id).first()
-        if not resource:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Resource not found"
-            )
-            
-        # Verify authenticated user's ID matches owner_id or user_id
-        owner_id = getattr(resource, "user_id", None) or getattr(resource, "owner_id", None)
-        if owner_id != current_user.id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Not authorized to access this resource"
-            )
-        return resource
-    return dependency

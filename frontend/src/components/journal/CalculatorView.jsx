@@ -1,12 +1,7 @@
 import { useState } from "react";
 import { Calculator, Target } from "lucide-react";
 import { GlowCard } from "../GlowCard";
-
-const RECESSED_BOX_STYLE = {
-  background: "var(--bg-base)",
-  border: "1px solid var(--border)",
-  borderRadius: 10
-};
+import { RECESSED_BOX_STYLE } from "./utils/constants";
 
 export default function CalculatorView() {
   const [activeTab, setActiveTab] = useState("position");
