@@ -122,6 +122,28 @@ class TestAuthAndProfile(unittest.TestCase):
         )
         self.assertEqual(bad.status_code, 400)
 
+        heic = self.client.post(
+            "/profile/avatar",
+            headers=headers,
+            files={"file": ("photo.heic", b"heicdata", "image/heic")},
+        )
+        self.assertEqual(heic.status_code, 400)
+
+        svg = self.client.post(
+            "/profile/avatar",
+            headers=headers,
+            files={"file": ("icon.svg", b"<svg></svg>", "image/svg+xml")},
+        )
+        self.assertEqual(svg.status_code, 400)
+
+        jpg = self.client.post(
+            "/profile/avatar",
+            headers=headers,
+            files={"file": ("photo.jpg", b"\xff\xd8\xff\xe0", "image/jpg")},
+        )
+        self.assertEqual(jpg.status_code, 200)
+        self.assertTrue(jpg.json()["avatar_url"].startswith("data:image/jpeg;base64,"))
+
         good = self.client.post(
             "/profile/avatar",
             headers=headers,

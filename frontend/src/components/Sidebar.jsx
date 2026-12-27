@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { LayoutDashboard, TrendingUp, Bot, Calendar, LogOut, User, BookOpen, X, MoreVertical, Pencil, Check } from 'lucide-react'
 import { getMe, updateMe, API_BASE } from '../api/client'
+import { resolveAvatarSrc } from '../utils/avatar'
 
 const navItems = [
   { id: 'dashboard', label: 'Dashboard',    icon: LayoutDashboard },
@@ -15,6 +16,7 @@ export default function Sidebar({ page, setPage, onLogout, isOpen, onClose, isCo
   const isDark = true;
   const [username, setUsername] = useState(() => localStorage.getItem('username') || 'Trader')
   const [avatarUrl, setAvatarUrl] = useState(null)
+  const [failedAvatarSrc, setFailedAvatarSrc] = useState(null)
   const [editingName, setEditingName] = useState(false)
   const [draftName, setDraftName] = useState('')
   const [savingName, setSavingName] = useState(false)
@@ -70,6 +72,9 @@ export default function Sidebar({ page, setPage, onLogout, isOpen, onClose, isCo
       setSavingName(false)
     }
   }
+
+  const rawAvatarSrc = resolveAvatarSrc(avatarUrl, API_BASE)
+  const safeAvatarSrc = rawAvatarSrc && rawAvatarSrc !== failedAvatarSrc ? rawAvatarSrc : null
 
   return (
     <div className={`sidebar-container ${isOpen ? 'open' : ''} ${isCollapsed ? 'collapsed' : ''}`}>
@@ -136,10 +141,11 @@ export default function Sidebar({ page, setPage, onLogout, isOpen, onClose, isCo
           <div style={{ fontFamily: 'JetBrains Mono', fontSize: '0.58rem', color: 'var(--text-secondary)', letterSpacing: '0.12em', textTransform: 'uppercase' }}>Session</div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {avatarUrl ? (
+          {safeAvatarSrc ? (
             <img
-              src={avatarUrl.startsWith('data:') || avatarUrl.startsWith('http') ? avatarUrl : `${API_BASE}${avatarUrl}`}
+              src={safeAvatarSrc}
               alt="Avatar"
+              onError={() => setFailedAvatarSrc(rawAvatarSrc)}
               style={{
                 width: 30,
                 height: 30,

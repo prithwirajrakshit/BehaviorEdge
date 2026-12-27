@@ -87,11 +87,24 @@ def change_password(data: PasswordChange, user: User = Depends(get_current_user)
 
 # ── Upload avatar ─────────────────────────────────────────────────────────────
 MAX_AVATAR_BYTES = 5 * 1024 * 1024
+ALLOWED_AVATAR_MIME_TYPES = {
+    "image/jpeg",
+    "image/jpg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+}
 
 @router.post("/avatar", response_model=UserOut)
 async def upload_avatar(file: UploadFile = File(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    if not file.content_type or not file.content_type.startswith("image/"):
-        raise HTTPException(status_code=400, detail="File must be an image")
+    mime_type = (file.content_type or "").split(";")[0].strip().lower()
+    if mime_type == "image/jpg":
+        mime_type = "image/jpeg"
+    if mime_type not in ALLOWED_AVATAR_MIME_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported image format. Please upload a JPG, PNG, WebP, or GIF image."
+        )
     if file.size and file.size > MAX_AVATAR_BYTES:
         raise HTTPException(status_code=400, detail="Image must be under 5MB")
 
@@ -99,7 +112,6 @@ async def upload_avatar(file: UploadFile = File(...), user: User = Depends(get_c
     if len(contents) > MAX_AVATAR_BYTES:
         raise HTTPException(status_code=400, detail="Image must be under 5MB")
     base64_data = base64.b64encode(contents).decode("utf-8")
-    mime_type = file.content_type or "image/png"
 
     user.avatar_url = f"data:{mime_type};base64,{base64_data}"
     db.commit()

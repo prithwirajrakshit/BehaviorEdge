@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { GlowCard } from '../components/GlowCard'
 import { ProfileSkeleton } from '../components/ui/Skeleton'
+import { resolveAvatarSrc, prepareAvatarFile } from '../utils/avatar'
 
 const STYLES = ['Scalping', 'Day Trading', 'Swing Trading', 'Position Trading']
 const EXPERIENCE_LEVELS = ['Beginner', 'Intermediate', 'Advanced', 'Professional']
@@ -26,6 +27,8 @@ export default function Profile() {
   const [identitySaving, setIdentitySaving] = useState(false)
   const [identitySaved, setIdentitySaved] = useState(false)
   const [identityError, setIdentityError] = useState('')
+  const [avatarError, setAvatarError] = useState('')
+  const [failedAvatarSrc, setFailedAvatarSrc] = useState(null)
   const [avatarUploading, setAvatarUploading] = useState(false)
   const avatarRef = useRef(null)
 
@@ -89,21 +92,34 @@ export default function Profile() {
   const handleAvatarChange = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
+    setAvatarError('')
     setAvatarUploading(true)
     try {
+      const processedFile = await prepareAvatarFile(file)
       const fd = new FormData()
-      fd.append('file', file)
+      fd.append('file', processedFile)
       const res = await uploadAvatar(fd)
+      setFailedAvatarSrc(null)
       setMe(res.data)
-    } catch { setIdentityError('Avatar upload failed') }
-    setAvatarUploading(false)
+      window.dispatchEvent(new CustomEvent('profile-updated', { detail: res.data }))
+    } catch (err) {
+      setAvatarError(err.response?.data?.detail || err.message || 'Avatar upload failed')
+    } finally {
+      e.target.value = ''
+      setAvatarUploading(false)
+    }
   }
 
   const handleDeleteAvatar = async () => {
+    setAvatarError('')
     try {
       const res = await deleteAvatar()
+      setFailedAvatarSrc(null)
       setMe(res.data)
-    } catch (err) { console.error(err) }
+      window.dispatchEvent(new CustomEvent('profile-updated', { detail: res.data }))
+    } catch (err) {
+      setAvatarError(err.response?.data?.detail || 'Failed to remove photo')
+    }
   }
 
   // ── Risk ──
@@ -136,7 +152,9 @@ export default function Profile() {
   }
 
   // ── Helpers ──
-  const avatarSrc = me?.avatar_url ? (me.avatar_url.startsWith('data:') || me.avatar_url.startsWith('http') ? me.avatar_url : `${API_BASE}${me.avatar_url}`) : null
+  const rawAvatarSrc = resolveAvatarSrc(me?.avatar_url, API_BASE)
+  const avatarSrc = rawAvatarSrc && rawAvatarSrc !== failedAvatarSrc ? rawAvatarSrc : null
+  const hasStoredAvatar = Boolean(avatarSrc || me?.avatar_url)
   const initials = (me?.full_name || username).split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2)
 
   if (loading) return <ProfileSkeleton />
@@ -165,7 +183,14 @@ export default function Profile() {
               overflow: 'hidden', border: '2px solid rgba(124,58,237,0.4)',
             }}>
               {avatarSrc
-                ? <img src={avatarSrc} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                ? (
+                  <img
+                    src={avatarSrc}
+                    alt="avatar"
+                    onError={() => setFailedAvatarSrc(rawAvatarSrc)}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
+                )
                 : initials
               }
             </div>
@@ -213,7 +238,7 @@ export default function Profile() {
         </div>
 
         {/* Avatar actions */}
-        {avatarSrc && (
+        {hasStoredAvatar && (
           <div className="profile-hero-actions" style={{ marginTop: 12, display: 'flex', gap: 8 }}>
             <button onClick={() => avatarRef.current?.click()} style={{ fontFamily: 'JetBrains Mono', fontSize: '0.65rem', color: 'var(--accent-light)', background: 'var(--accent-dim)', border: '1px solid rgba(124,58,237,0.25)', padding: '5px 12px', borderRadius: 999, cursor: 'pointer' }}>
               Change photo
@@ -224,6 +249,12 @@ export default function Profile() {
           </div>
         )}
         {avatarUploading && <div className="label" style={{ marginTop: 8 }}>Uploading...</div>}
+        {avatarError && (
+          <div style={{ marginTop: 10, padding: '8px 12px', borderRadius: 8, background: 'var(--red-glow)', border: '1px solid rgba(244,63,94,0.25)', fontFamily: 'JetBrains Mono', fontSize: '0.72rem', color: 'var(--red)', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <AlertCircle size={13} />
+            <span>{avatarError}</span>
+          </div>
+        )}
       </GlowCard>
 
       {/* Tabs */}
