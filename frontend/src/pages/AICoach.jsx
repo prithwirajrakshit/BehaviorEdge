@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { sendMessage, sendVoiceMessage, getChatHistory, clearChatHistory } from '../api/client'
 import { Send, Trash2, Brain, Mic, Square, Volume2, VolumeX, X, Play } from 'lucide-react'
+import { Skeleton } from '../components/ui/Skeleton'
 import { useVoiceCoach } from '../hooks/useVoiceCoach'
 import { JARVIS_VOICES, formatRecordingTime, getAudioFileExtension, parseMessageSegments } from '../hooks/voiceHelpers'
 
@@ -13,6 +14,7 @@ const QUICK_PROMPTS = [
 
 export default function AICoach() {
   const [messages, setMessages] = useState([])
+  const [historyLoading, setHistoryLoading] = useState(true)
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [voiceProcessing, setVoiceProcessing] = useState(false)
@@ -41,7 +43,20 @@ export default function AICoach() {
     selectVoice,
   } = useVoiceCoach()
 
-  useEffect(() => { getChatHistory().then(r => setMessages(r.data)) }, [])
+  useEffect(() => {
+    let cancelled = false
+    getChatHistory()
+      .then((r) => {
+        if (!cancelled) setMessages(r.data || [])
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setHistoryLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages, loading])
 
   const send = async (text) => {
@@ -179,7 +194,22 @@ export default function AICoach() {
 
       {/* Messages */}
       <div style={{ flex: 1, overflowY: 'auto', paddingRight: 4, marginBottom: 12 }}>
-        {messages.length === 0 && (
+        {historyLoading && messages.length === 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '8px 0' }} aria-label="Loading conversation">
+            <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+              <Skeleton style={{ width: 28, height: 28, borderRadius: 7, flexShrink: 0 }} />
+              <Skeleton style={{ width: '58%', height: 64, borderRadius: '4px 14px 14px 14px' }} />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <Skeleton style={{ width: '36%', height: 42, borderRadius: '14px 4px 14px 14px' }} />
+            </div>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+              <Skeleton style={{ width: 28, height: 28, borderRadius: 7, flexShrink: 0 }} />
+              <Skeleton style={{ width: '68%', height: 84, borderRadius: '4px 14px 14px 14px' }} />
+            </div>
+          </div>
+        )}
+        {!historyLoading && messages.length === 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: 12 }}>
             <div style={{ width: 56, height: 56, borderRadius: 16, background: 'var(--accent-dim)', border: '1px solid rgba(124,58,237,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Brain size={24} color="var(--accent)" />

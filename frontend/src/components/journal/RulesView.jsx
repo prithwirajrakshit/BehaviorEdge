@@ -84,6 +84,9 @@ export default function RulesView({ trades = [], showToast }) {
 
   const handleToggleActive = async (rule) => {
     const nextActive = !rule.is_active;
+    setRules((prev) =>
+      prev.map((r) => (r.id === rule.id ? { ...r, is_active: nextActive } : r))
+    );
     try {
       const res = await authFetch(`/api/trading_rules/${rule.id}`, {
         method: "PUT",
@@ -94,6 +97,9 @@ export default function RulesView({ trades = [], showToast }) {
       showToast(`Rule marked ${nextActive ? "active" : "inactive"}.`, "success");
       fetchRulesAndChecks();
     } catch (err) {
+      setRules((prev) =>
+        prev.map((r) => (r.id === rule.id ? { ...r, is_active: rule.is_active } : r))
+      );
       showToast(err.message || "Unable to update rule status.", "error");
     }
   };
@@ -108,6 +114,8 @@ export default function RulesView({ trades = [], showToast }) {
 
   const handleDeleteRule = async (id) => {
     if (!window.confirm("Delete this trading rule?")) return;
+    const previousRules = rules;
+    setRules((prev) => prev.filter((r) => r.id !== id));
     try {
       const res = await authFetch(`/api/trading_rules/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error("Unable to delete rule.");
@@ -115,6 +123,7 @@ export default function RulesView({ trades = [], showToast }) {
       if (editingId === id) resetForm();
       fetchRulesAndChecks();
     } catch (err) {
+      setRules(previousRules);
       showToast(err.message || "Unable to delete rule.", "error");
     }
   };

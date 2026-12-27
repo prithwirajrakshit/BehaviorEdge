@@ -102,7 +102,9 @@ export default function App() {
       />
       
       <main className={`main-content ${isSidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
-        {pages[page]}
+        <div key={page} className="animate-fade-in">
+          {pages[page]}
+        </div>
       </main>
     </div>
   )

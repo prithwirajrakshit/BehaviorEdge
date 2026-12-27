@@ -105,32 +105,48 @@ export default function JournalWorkspace({ initialPage }) {
   }
 
   const handleDeleteTrade = async (id) => {
-    const response = await authFetch(`/api/trades/${id}`, {
-      method: 'DELETE',
-    })
+    const previousTrades = trades
+    setTrades((prev) => prev.filter((trade) => trade.id !== id))
 
-    if (!response.ok) {
-      const errData = await response.json()
-      throw new Error(errData.error || 'Unable to delete trade.')
+    try {
+      const response = await authFetch(`/api/trades/${id}`, {
+        method: 'DELETE',
+      })
+
+      if (!response.ok) {
+        const errData = await response.json()
+        throw new Error(errData.error || 'Unable to delete trade.')
+      }
+
+      showToast('Trade deleted.', 'success')
+      await fetchTrades()
+    } catch (err) {
+      setTrades(previousTrades)
+      throw err
     }
-
-    showToast('Trade deleted.', 'success')
-    await fetchTrades()
   }
 
   const handleClearAllTrades = async () => {
-    const response = await authFetch('/api/trades', {
-      method: 'DELETE',
-    })
+    const previousTrades = trades
+    setTrades([])
 
-    if (!response.ok) {
-      const errData = await response.json()
-      throw new Error(errData.error || 'Unable to clear trades.')
+    try {
+      const response = await authFetch('/api/trades', {
+        method: 'DELETE',
+      })
+
+      if (!response.ok) {
+        const errData = await response.json()
+        throw new Error(errData.error || 'Unable to clear trades.')
+      }
+
+      showToast('All trades cleared.', 'success')
+      await fetchTrades()
+      setCurrentPage('trades')
+    } catch (err) {
+      setTrades(previousTrades)
+      throw err
     }
-
-    showToast('All trades cleared.', 'success')
-    await fetchTrades()
-    setCurrentPage('trades')
   }
 
   const handleTriggerEdit = (trade) => {

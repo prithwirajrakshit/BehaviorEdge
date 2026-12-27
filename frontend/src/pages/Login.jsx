@@ -289,9 +289,12 @@ export default function Login({ onLogin }) {
             <img
               src={logo}
               alt="Behavior Edge"
+              width={120}
+              height={120}
               style={{
                 width: 120,
-                height: 'auto',
+                height: 120,
+                aspectRatio: '1 / 1',
                 objectFit: 'contain',
                 display: 'block',
                 position: 'relative',
