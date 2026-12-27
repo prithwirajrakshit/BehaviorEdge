@@ -51,13 +51,23 @@ export function AuthProvider({ children }) {
     return data
   }
 
+  const setSupabaseSession = async (access_token, refresh_token) => {
+    const { data, error } = await supabase.auth.setSession({
+      access_token,
+      refresh_token,
+    })
+    if (error) throw error
+    return data
+  }
+
   const signUp = async (email, password, username) => {
+    const cleanUsername = (username || '').trim()
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
         data: {
-          username: username
+          username: cleanUsername || email.split('@')[0]
         }
       }
     })
@@ -88,6 +98,25 @@ export function AuthProvider({ children }) {
     if (error) throw error
   }
 
+  const changeAccountPassword = async (currentPassword, newPassword) => {
+    if (!user?.email) {
+      throw new Error('No email associated with this account.')
+    }
+    const providers = user.app_metadata?.providers || []
+    const requiresCurrent = providers.length === 0 || providers.includes('email')
+    if (requiresCurrent) {
+      const { error: verifyErr } = await supabase.auth.signInWithPassword({
+        email: user.email,
+        password: currentPassword,
+      })
+      if (verifyErr) {
+        throw new Error('Current password is incorrect')
+      }
+    }
+    const { error } = await supabase.auth.updateUser({ password: newPassword })
+    if (error) throw error
+  }
+
   const clearPasswordRecovery = useCallback(() => {
     setIsPasswordRecovery(false)
     if (typeof window !== 'undefined' && (window.location.hash || window.location.search.includes('code='))) {
@@ -107,10 +136,12 @@ export function AuthProvider({ children }) {
       loading,
       isPasswordRecovery,
       loginWithPassword,
+      setSupabaseSession,
       signUp,
       loginWithGoogle,
       requestPasswordReset,
       updatePassword,
+      changeAccountPassword,
       clearPasswordRecovery,
       logout,
     }}>

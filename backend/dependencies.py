@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 import secrets
 import time
 import httpx
@@ -176,13 +177,17 @@ def resolve_user_from_token(token: str, db: Session) -> User:
             
             if not user:
                 try:
-                    # Auto-provision user record locally to preserve relational keys
-                    username = email.split("@")[0] if email else f"user_{supabase_id[:8]}"
-                    
-                    # De-duplicate username if already taken
+                    # Auto-provision user record locally while preserving chosen sign-up username
+                    user_metadata = payload.get("user_metadata")
+                    raw_username = ""
+                    if isinstance(user_metadata, dict):
+                        raw_username = re.sub(r"<[^>]*>", "", str(user_metadata.get("username") or "")).strip()[:150]
+                    username = raw_username or (email.split("@")[0] if email else f"user_{supabase_id[:8]}")
+
+                    # De-duplicate username case-insensitively if already taken
                     base_username = username
                     counter = 1
-                    while db.query(User).filter(User.username == username).first():
+                    while db.query(User).filter(User.username.ilike(username)).first():
                         username = f"{base_username}{counter}"
                         counter += 1
                         

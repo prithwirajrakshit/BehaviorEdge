@@ -14,8 +14,8 @@ api.interceptors.request.use((config) => {
   return config
 })
 
-// Username lookup for email-based login
-export const lookupEmailByUsername = (username) => api.get(`/auth/email-by-username/${username}`)
+// Server-side username authentication (never exposes user email)
+export const usernameLogin = (data) => api.post('/auth/username-login', data)
 
 // Profile
 export const getProfile = () => api.get('/profile/')

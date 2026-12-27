@@ -1,7 +1,7 @@
 import { authFetch } from './utils/authFetch';
 import { useState, useEffect } from "react";
 import { AlertTriangle, X, Plus, ShieldCheck, Lightbulb } from "lucide-react";
-import { MARKETS, SESSIONS, SETUP_TYPES, CONFLUENCES, MISTAKES, OUTCOMES } from "./utils/constants";
+import { MARKETS, SESSIONS, SETUP_TYPES, CONFLUENCES, MISTAKES, OUTCOMES, computeActualRR } from "./utils/constants";
 import { calculateStreak } from "./utils/streak";
 const defaultWeights = {
   "HTF OB": 2,
@@ -51,7 +51,8 @@ export default function AddTradeForm({
   initialEmotionBefore = "Neutral",
   initialRuleChecks = null,
   skipChecklistModal = false,
-  preTradeApproved = false
+  preTradeApproved = false,
+  plannedRisk = null
 }) {
   const isEdit = !!editingTrade;
   const [pair, setPair] = useState("");
@@ -204,7 +205,9 @@ export default function AddTradeForm({
     }
     showToast(`Deleted trade quality preset: ${item}`, "success");
   };
-  const DEFAULT_RISK_USD = 100;
+  const effectiveRisk = plannedRisk > 0
+    ? plannedRisk
+    : (parseFloat(localStorage.getItem("profile_planned_risk") || "0") || 100);
   const [isStreakBannerDismissed, setIsStreakBannerDismissed] = useState(() => {
     const today = (/* @__PURE__ */ new Date()).toISOString().substring(0, 10);
     return localStorage.getItem("dismissed_loss_streak_date") === today;
@@ -264,6 +267,7 @@ export default function AddTradeForm({
       setSelectedMistakes(editingTrade.mistakes || []);
       setPnl(editingTrade.pnl_usd.toString());
       setFee(editingTrade.fee_usd.toString());
+      setNetPnl(parseFloat(((editingTrade.pnl_usd || 0) + (editingTrade.fee_usd || 0)).toFixed(2)));
       setNetDaily(editingTrade.net_daily_amount_usd.toString());
       setOutcome(editingTrade.outcome || "Breakeven");
       setScreenshotUrl(editingTrade.screenshot_url || "");
@@ -284,6 +288,7 @@ export default function AddTradeForm({
       setSelectedMistakes([]);
       setPnl("0");
       setFee("0");
+      setNetPnl(0);
       setNetDaily("0");
       setOutcome("Breakeven");
       setScreenshotUrl("");
@@ -295,22 +300,15 @@ export default function AddTradeForm({
       setEmotionAfter("Neutral");
     }
   }, [editingTrade, initialEmotionBefore]);
-  useEffect(() => {
-    const pVal = parseFloat(pnl) || 0;
-    const fVal = parseFloat(fee) || 0;
-    setNetPnl(parseFloat((pVal + fVal).toFixed(2)));
-  }, [pnl, fee]);
-  useEffect(() => {
-    const fVal = parseFloat(fee) || 0;
-    const absNetPnl = Math.abs(netPnl);
-    const divisor = Math.abs(fVal + DEFAULT_RISK_USD);
-    if (divisor > 0 && absNetPnl > 0) {
-      const calc = absNetPnl / divisor;
-      setActualRR(calc.toFixed(2));
-    } else {
-      setActualRR("0");
-    }
-  }, [netPnl, fee]);
+  const handlePnlOrFeeChange = (nextPnlStr, nextFeeStr) => {
+    setPnl(nextPnlStr);
+    setFee(nextFeeStr);
+    const pVal = parseFloat(nextPnlStr) || 0;
+    const fVal = parseFloat(nextFeeStr) || 0;
+    const nextNet = parseFloat((pVal + fVal).toFixed(2));
+    setNetPnl(nextNet);
+    setActualRR(computeActualRR(nextNet, effectiveRisk));
+  };
   const toggleConfluence = (item) => {
     if (selectedConfluences.includes(item)) {
       setSelectedConfluences(selectedConfluences.filter((c) => c !== item));
@@ -328,9 +326,12 @@ export default function AddTradeForm({
   const commitSave = async (payload, checkList) => {
     setIsSubmitting(true);
     try {
-      const saved = await onSave(payload);
-      if (saved && saved.id && checkList.length > 0) {
-        await authFetch("/api/rule_checks/bulk", {
+      const savePayload = !isEdit && checkList.length > 0
+        ? { ...payload, rule_checks: checkList }
+        : payload;
+      const saved = await onSave(savePayload);
+      if (isEdit && saved && saved.id && checkList.length > 0) {
+        const ruleRes = await authFetch("/api/rule_checks/bulk", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -339,6 +340,10 @@ export default function AddTradeForm({
             checks: checkList
           })
         });
+        if (!ruleRes.ok) {
+          const errData = await ruleRes.json().catch(() => ({}));
+          throw new Error(errData.detail || "Failed to save rule compliance checks.");
+        }
       }
       if (!isEdit) {
         setPair("");
@@ -369,9 +374,9 @@ export default function AddTradeForm({
   const buildRuleChecks = (checksSource) => {
     const list = activeRules.map((r) => ({
       rule_id: r.id,
-      was_followed: checksSource ? (checksSource[r.id] ? 1 : 0) : 1
+      was_followed: checksSource ? Boolean(checksSource[r.id]) : true
     }));
-    const followedCount = list.filter((item) => item.was_followed === 1).length;
+    const followedCount = list.filter((item) => item.was_followed).length;
     return {
       list,
       followedCount,
@@ -765,7 +770,7 @@ export default function AddTradeForm({
     type="number"
     step="any"
     value={pnl}
-    onChange={(e) => setPnl(e.target.value)}
+    onChange={(e) => handlePnlOrFeeChange(e.target.value, fee)}
     className="w-full px-4 py-2.5 bg-slate-50 dark:bg-[#151225]/45 border border-slate-200 dark:border-violet-500/15 focus:border-violet-500 rounded-lg text-[#0f172a] dark:text-white font-mono outline-none transition-all"
   />
             </div>
@@ -782,7 +787,7 @@ export default function AddTradeForm({
     type="number"
     step="any"
     value={fee}
-    onChange={(e) => setFee(e.target.value)}
+    onChange={(e) => handlePnlOrFeeChange(pnl, e.target.value)}
     className="w-full px-4 py-2.5 bg-slate-50 dark:bg-[#151225]/45 border border-slate-200 dark:border-violet-500/15 focus:border-violet-500 rounded-lg text-[#0f172a] dark:text-white font-mono outline-none transition-all"
   />
             </div>

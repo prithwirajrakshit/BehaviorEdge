@@ -12,12 +12,14 @@ import {
 import { GlowCard } from '../components/GlowCard'
 import { ProfileSkeleton } from '../components/ui/Skeleton'
 import { resolveAvatarSrc, prepareAvatarFile } from '../utils/avatar'
+import { useAuth } from '../context/useAuth'
 
 const STYLES = ['Scalping', 'Day Trading', 'Swing Trading', 'Position Trading']
 const EXPERIENCE_LEVELS = ['Beginner', 'Intermediate', 'Advanced', 'Professional']
 const TABS = ['Identity', 'Risk Settings', 'Security']
 
 export default function Profile() {
+  const { user, changeAccountPassword } = useAuth()
   const [activeTab, setActiveTab] = useState('Identity')
   const [loading, setLoading] = useState(true)
 
@@ -54,6 +56,9 @@ export default function Profile() {
       setForm(p.data)
       if (p.data && p.data.capital) {
         localStorage.setItem('profile_capital', p.data.capital.toString())
+        if (p.data.risk_percent) {
+          localStorage.setItem('profile_planned_risk', (p.data.capital * p.data.risk_percent / 100).toString())
+        }
       }
       setMe(m.data)
       if (m.data?.username) {
@@ -131,6 +136,9 @@ export default function Profile() {
       await saveProfile(form)
       if (form && form.capital) {
         localStorage.setItem('profile_capital', form.capital.toString())
+        if (form.risk_percent) {
+          localStorage.setItem('profile_planned_risk', (form.capital * form.risk_percent / 100).toString())
+        }
       }
       setRiskSaved(true)
       setTimeout(() => setRiskSaved(false), 3000)
@@ -138,16 +146,23 @@ export default function Profile() {
     setRiskSaving(false)
   }
 
+  const providers = user?.app_metadata?.providers || []
+  const requiresCurrentPassword = !user || providers.length === 0 || providers.includes('email')
+
   // ── Password ──
   const handlePwChange = async () => {
     if (pw.new_password !== pw.confirm) { setPwResult({ ok: false, msg: 'New passwords do not match' }); return }
     if (pw.new_password.length < 6) { setPwResult({ ok: false, msg: 'Password must be at least 6 characters' }); return }
     setPwSaving(true); setPwResult(null)
     try {
-      await changePassword({ current_password: pw.current_password, new_password: pw.new_password })
+      if (user) {
+        await changeAccountPassword(pw.current_password, pw.new_password)
+      } else {
+        await changePassword({ current_password: pw.current_password, new_password: pw.new_password })
+      }
       setPwResult({ ok: true, msg: 'Password changed successfully' })
       setPw({ current_password: '', new_password: '', confirm: '' })
-    } catch (e) { setPwResult({ ok: false, msg: e.response?.data?.detail || 'Failed to change password' }) }
+    } catch (e) { setPwResult({ ok: false, msg: e.response?.data?.detail || e.message || 'Failed to change password' }) }
     setPwSaving(false)
   }
 
@@ -448,7 +463,7 @@ export default function Profile() {
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 480 }}>
             {[
-              { label: 'Current Password', key: 'current_password', show: 'current' },
+              ...(requiresCurrentPassword ? [{ label: 'Current Password', key: 'current_password', show: 'current' }] : []),
               { label: 'New Password', key: 'new_password', show: 'new' },
               { label: 'Confirm New Password', key: 'confirm', show: 'confirm' },
             ].map(({ label, key, show }) => (
@@ -487,7 +502,7 @@ export default function Profile() {
 
           <button
             onClick={handlePwChange}
-            disabled={pwSaving || !pw.current_password || !pw.new_password || pw.new_password !== pw.confirm}
+            disabled={pwSaving || (requiresCurrentPassword && !pw.current_password) || !pw.new_password || pw.new_password !== pw.confirm}
             className="btn-primary"
             style={{ marginTop: 20, padding: '12px 28px', display: 'flex', alignItems: 'center', gap: 8 }}>
             {pwSaving ? 'Changing...' : <><Lock size={14} /> Change Password</>}

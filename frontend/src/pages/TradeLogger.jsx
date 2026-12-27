@@ -304,6 +304,7 @@ export default function TradeLogger() {
               initialRuleChecks={checkedRules}
               skipChecklistModal={true}
               preTradeApproved={true}
+              plannedRisk={profile ? profile.capital * profile.risk_percent / 100 : null}
             />
           </div>
         </>

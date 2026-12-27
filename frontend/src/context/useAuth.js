@@ -11,10 +11,12 @@ export const AuthContext = createContext({
   loading: true,
   isPasswordRecovery: false,
   loginWithPassword: async () => {},
+  setSupabaseSession: async () => {},
   signUp: async () => {},
   loginWithGoogle: async () => {},
   requestPasswordReset: async () => {},
   updatePassword: async () => {},
+  changeAccountPassword: async () => {},
   clearPasswordRecovery: () => {},
   logout: async () => {},
 })

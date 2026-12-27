@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { lookupEmailByUsername } from '../api/client'
+import { usernameLogin } from '../api/client'
 import { ElegantShape } from '../components/ElegantShape'
 import { useAuth } from '../context/useAuth'
 import logo from '../assets/behavioredge-logo.webp'
@@ -7,6 +7,7 @@ import logo from '../assets/behavioredge-logo.webp'
 export default function Login({ onLogin }) {
   const {
     loginWithPassword,
+    setSupabaseSession,
     signUp,
     loginWithGoogle,
     isPasswordRecovery,
@@ -99,36 +100,37 @@ export default function Login({ onLogin }) {
     try {
       const isSignup = activeView === 'signup'
       if (isSignup) {
-        if (!form.email || !form.password) {
-          setError('Email and password are required for sign up')
+        if (!form.username.trim() || !form.email.trim() || !form.password) {
+          setError('Username, email, and password are required for sign up')
           setLoading(false)
           return
         }
-        await signUp(form.email, form.password, form.username)
+        await signUp(form.email.trim(), form.password, form.username.trim())
       } else {
-        if (!form.username || !form.password) {
+        const identifier = form.username.trim()
+        if (!identifier || !form.password) {
           setError('Username/Email and password are required')
           setLoading(false)
           return
         }
-        let email = form.username.trim()
-        if (!email.includes('@')) {
-          try {
-            const response = await lookupEmailByUsername(email)
-            if (response.data && response.data.email) {
-              email = response.data.email
-            } else {
-              email = `${form.username.trim()}@gmail.com`
-            }
-          } catch {
-            email = `${form.username.trim()}@gmail.com`
+        if (identifier.includes('@')) {
+          await loginWithPassword(identifier, form.password)
+        } else {
+          const response = await usernameLogin({ username: identifier, password: form.password })
+          const { access_token, refresh_token, provider } = response.data || {}
+          if (provider === 'supabase' && access_token && refresh_token) {
+            await setSupabaseSession(access_token, refresh_token)
+          } else if (access_token) {
+            localStorage.setItem('token', access_token)
+            localStorage.setItem('username', identifier)
+          } else {
+            throw new Error('Authentication failed')
           }
         }
-        await loginWithPassword(email, form.password)
       }
       onLogin()
     } catch (err) {
-      setError(err.message || 'Authentication failed')
+      setError(err.response?.data?.detail || err.message || 'Authentication failed')
     }
     setLoading(false)
   }
@@ -398,9 +400,12 @@ export default function Login({ onLogin }) {
               {/* Fields */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div>
-                  <div className="label" style={labelStyle}>Email or Username</div>
+                  <div className="label" style={labelStyle}>
+                    {activeView === 'signup' ? 'Username' : 'Email or Username'}
+                  </div>
                   <input name="username" value={form.username} onChange={handle}
-                    className="input-field" placeholder="Enter email or username"
+                    className="input-field"
+                    placeholder={activeView === 'signup' ? 'Choose a username' : 'Enter email or username'}
                     onKeyDown={e => e.key === 'Enter' && submitAuth()} />
                 </div>
 

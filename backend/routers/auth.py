@@ -2,12 +2,13 @@ from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.orm import Session
 from database import get_db
 from models import User
-from schemas import UserCreate, UserLogin, Token, ForgotPassword, VerifyOtp, ResetPassword, GoogleLoginRequest, UsernameLookupResponse
+from schemas import UserCreate, UserLogin, Token, ForgotPassword, VerifyOtp, ResetPassword, GoogleLoginRequest
 from passlib.context import CryptContext
 from jose import jwt
 from dotenv import load_dotenv
 import os
 import datetime
+import httpx
 import secrets
 import hmac
 import time
@@ -17,6 +18,7 @@ from redis_client import redis_client, in_memory_lockouts
 from logging_config import log_auth_event
 from dependencies import (
     LOCAL_SECRET_KEY,
+    SUPABASE_URL,
     get_client_ip,
     seed_default_rules,
     sync_supabase_password,
@@ -74,71 +76,72 @@ def signup(data: UserCreate, db: Session = Depends(get_db)):
     token = create_token({"sub": user.username})
     return {"access_token": token, "token_type": "bearer"}
 
+def _ensure_not_locked_out(lock_subject: str) -> None:
+    lock_key = f"lockout:{lock_subject}"
+    if redis_client:
+        if redis_client.get(lock_key):
+            raise HTTPException(
+                status_code=423,
+                detail="Account locked due to consecutive failed login attempts. Please try again in 15 minutes.",
+            )
+    else:
+        lock_until = in_memory_lockouts.get(lock_subject, {}).get("lock_until", 0)
+        if time.time() < lock_until:
+            raise HTTPException(
+                status_code=423,
+                detail="Account locked due to consecutive failed login attempts. Please try again in 15 minutes.",
+            )
+
+
+def _record_failed_login(lock_subject: str) -> None:
+    lock_key = f"lockout:{lock_subject}"
+    attempts_key = f"attempts:{lock_subject}"
+    if redis_client:
+        attempts = redis_client.incr(attempts_key)
+        redis_client.expire(attempts_key, 600)
+        if attempts >= 5:
+            redis_client.set(lock_key, "locked", ex=900)
+            redis_client.delete(attempts_key)
+            raise HTTPException(
+                status_code=423,
+                detail="Account locked due to consecutive failed login attempts. Please try again in 15 minutes.",
+            )
+    else:
+        entry = in_memory_lockouts.setdefault(lock_subject, {"attempts": 0, "lock_until": 0})
+        entry["attempts"] += 1
+        if entry["attempts"] >= 5:
+            entry["lock_until"] = time.time() + 900
+            entry["attempts"] = 0
+            raise HTTPException(
+                status_code=423,
+                detail="Account locked due to consecutive failed login attempts. Please try again in 15 minutes.",
+            )
+
+
+def _clear_login_lockout(lock_subject: str) -> None:
+    if redis_client:
+        redis_client.delete(f"attempts:{lock_subject}")
+        redis_client.delete(f"lockout:{lock_subject}")
+    else:
+        in_memory_lockouts.pop(lock_subject, None)
+
+
 @router.post("/login", response_model=Token)
 def login(data: UserLogin, request: Request, db: Session = Depends(get_db)):
     client_ip = get_client_ip(request)
     lock_subject = f"{data.username.strip().lower()}:{client_ip}"
-    lock_key = f"lockout:{lock_subject}"
-    attempts_key = f"attempts:{lock_subject}"
-    
-    # Check if locked out in Redis or in-memory fallback
-    if redis_client:
-        is_locked = redis_client.get(lock_key)
-        if is_locked:
-            raise HTTPException(
-                status_code=423, 
-                detail="Account locked due to consecutive failed login attempts. Please try again in 15 minutes."
-            )
-    else:
-        lock_info = in_memory_lockouts.get(lock_subject, {})
-        lock_until = lock_info.get("lock_until", 0)
-        if time.time() < lock_until:
-            raise HTTPException(
-                status_code=423, 
-                detail="Account locked due to consecutive failed login attempts. Please try again in 15 minutes."
-            )
+    _ensure_not_locked_out(lock_subject)
 
     user = db.query(User).filter(User.username == data.username).first()
     if not user or not user.password_hash or not verify_password(data.password, user.password_hash):
         log_auth_event(False, data.username, client_ip, "Incorrect credentials")
-        
-        # Increment failed login attempts
-        if redis_client:
-            attempts = redis_client.incr(attempts_key)
-            redis_client.expire(attempts_key, 600)  # reset after 10 mins of no failures
-            if attempts >= 5:
-                redis_client.set(lock_key, "locked", ex=900)  # 15 mins lock
-                redis_client.delete(attempts_key)
-                raise HTTPException(
-                    status_code=423, 
-                    detail="Account locked due to consecutive failed login attempts. Please try again in 15 minutes."
-                )
-        else:
-            if lock_subject not in in_memory_lockouts:
-                in_memory_lockouts[lock_subject] = {"attempts": 0, "lock_until": 0}
-            in_memory_lockouts[lock_subject]["attempts"] += 1
-            attempts = in_memory_lockouts[lock_subject]["attempts"]
-            
-            if attempts >= 5:
-                in_memory_lockouts[lock_subject]["lock_until"] = time.time() + 900
-                in_memory_lockouts[lock_subject]["attempts"] = 0
-                raise HTTPException(
-                    status_code=423, 
-                    detail="Account locked due to consecutive failed login attempts. Please try again in 15 minutes."
-                )
-            
+        _record_failed_login(lock_subject)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password"
         )
-        
-    # Reset attempts on successful authentication
-    if redis_client:
-        redis_client.delete(attempts_key)
-        redis_client.delete(lock_key)
-    else:
-        if lock_subject in in_memory_lockouts:
-            del in_memory_lockouts[lock_subject]
+
+    _clear_login_lockout(lock_subject)
 
     if pwd_context.needs_update(user.password_hash):
         user.password_hash = hash_password(data.password)
@@ -147,6 +150,61 @@ def login(data: UserLogin, request: Request, db: Session = Depends(get_db)):
     log_auth_event(True, data.username, client_ip, "Successful login")
     token = create_token({"sub": user.username})
     return {"access_token": token, "token_type": "bearer"}
+
+
+@router.post("/username-login")
+def username_login(data: UserLogin, request: Request, db: Session = Depends(get_db)):
+    """Authenticate by username server-side without ever exposing the user's email address."""
+    client_ip = get_client_ip(request)
+    username_input = data.username.strip()
+    lock_subject = f"{username_input.lower()}:{client_ip}"
+    _ensure_not_locked_out(lock_subject)
+
+    user = db.query(User).filter(User.username.ilike(username_input)).first()
+    supabase_anon = os.getenv("SUPABASE_ANON_KEY")
+
+    if user and user.email and supabase_anon:
+        token_url = f"{SUPABASE_URL.rstrip('/')}/auth/v1/token?grant_type=password"
+        try:
+            r = httpx.post(
+                token_url,
+                headers={"apikey": supabase_anon, "Content-Type": "application/json"},
+                json={"email": user.email, "password": data.password},
+                timeout=5.0,
+            )
+            if r.status_code == 200:
+                payload = r.json()
+                if payload.get("access_token") and payload.get("refresh_token"):
+                    _clear_login_lockout(lock_subject)
+                    log_auth_event(True, username_input, client_ip, "Successful username login")
+                    return {
+                        "access_token": payload["access_token"],
+                        "refresh_token": payload["refresh_token"],
+                        "token_type": "bearer",
+                        "provider": "supabase",
+                    }
+        except httpx.RequestError:
+            pass
+
+    if user and user.password_hash and verify_password(data.password, user.password_hash):
+        _clear_login_lockout(lock_subject)
+        if pwd_context.needs_update(user.password_hash):
+            user.password_hash = hash_password(data.password)
+            db.commit()
+        log_auth_event(True, username_input, client_ip, "Successful local username login")
+        return {
+            "access_token": create_token({"sub": user.username}),
+            "refresh_token": None,
+            "token_type": "bearer",
+            "provider": "local",
+        }
+
+    log_auth_event(False, username_input, client_ip, "Incorrect username credentials")
+    _record_failed_login(lock_subject)
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Incorrect username or password",
+    )
 
 @router.post("/google-login")
 def google_login(data: GoogleLoginRequest, db: Session = Depends(get_db)):
@@ -306,11 +364,3 @@ def reset_password(data: ResetPassword, db: Session = Depends(get_db)):
     sync_supabase_password(user.supabase_id, data.new_password, user.email or "")
 
     return {"message": "Password reset successful"}
-
-@router.get("/email-by-username/{username}", response_model=UsernameLookupResponse)
-def get_email_by_username(username: str, db: Session = Depends(get_db)):
-    """Retrieve registered email for a given username (case-insensitive)."""
-    user = db.query(User).filter(User.username.ilike(username)).first()
-    if not user:
-        raise HTTPException(status_code=404, detail="No account found with this username")
-    return {"email": user.email}

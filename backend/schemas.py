@@ -67,9 +67,6 @@ class ResetPassword(BaseModel):
     reset_token: str
     new_password: ShortStr
 
-class UsernameLookupResponse(BaseModel):
-    email: str
-
 class UserOut(BaseModel):
     id: int
     username: str
@@ -186,6 +183,11 @@ class RuleOut(BaseModel):
     class Config:
         from_attributes = True
 
+# ── Rule Checks ───────────────────────────
+class RuleCheckItem(BaseModel):
+    rule_id: int
+    was_followed: bool
+
 # ── Journal Trades ────────────────────────
 class JournalTradeCreate(BaseModel):
     pair_instrument: ShortStr
@@ -210,6 +212,7 @@ class JournalTradeCreate(BaseModel):
     emotion_after: Optional[ShortStr] = "Neutral"
     pre_trade_approved: Optional[bool] = False
     actual_risk: Optional[float] = None
+    rule_checks: Optional[List[RuleCheckItem]] = None
 
 class JournalTradeUpdate(BaseModel):
     pair_instrument: Optional[ShortStr] = None
@@ -369,11 +372,6 @@ class MarketEventOut(BaseModel):
 
     class Config:
         from_attributes = True
-
-# ── Rule Checks ───────────────────────────
-class RuleCheckItem(BaseModel):
-    rule_id: int
-    was_followed: bool
 
 class RuleCheckBulk(BaseModel):
     trade_id: int

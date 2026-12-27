@@ -104,6 +104,7 @@ COACH_RATE_LIMIT = 15
 RATE_LIMIT_WINDOW_SECONDS = 60
 AUTH_RATE_LIMITED_PATHS = {
     "/auth/login",
+    "/auth/username-login",
     "/auth/signup",
     "/auth/forgot-password",
     "/auth/verify-otp",
@@ -122,8 +123,6 @@ def _resolve_rate_limit_rule(method: str, path: str) -> Optional[Tuple[str, int,
         return None
     if path in AUTH_RATE_LIMITED_PATHS:
         return path, AUTH_RATE_LIMIT, "Too many requests. Please try again later."
-    if path.startswith("/auth/email-by-username/"):
-        return "email-lookup", AUTH_RATE_LIMIT, "Too many requests. Please try again later."
     if method == "POST" and path in COACH_RATE_LIMITED_PATHS:
         return "ai-coach", COACH_RATE_LIMIT, "Too many AI coach requests. Please wait a minute before trying again."
     return None

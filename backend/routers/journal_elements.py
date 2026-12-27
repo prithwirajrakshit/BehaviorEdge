@@ -153,8 +153,31 @@ CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 BACKEND_DIR = os.path.dirname(CURRENT_DIR)
 CACHE_FILE = os.path.join(BACKEND_DIR, "last_calendar_fetch.json")
 _cache_file_lock = threading.Lock()
+_global_fetch_lock = threading.Lock()
 CALENDAR_SYNC_TTL_SECONDS = 21600
 CALENDAR_RETRY_TTL_SECONDS = 300
+FF_CALENDAR_FEED_KEY = "ff_calendar:feed"
+FF_CALENDAR_BACKOFF_KEY = "ff_calendar:backoff"
+
+
+def _read_cache_unlocked() -> dict:
+    if not os.path.exists(CACHE_FILE):
+        return {}
+    try:
+        with open(CACHE_FILE, "r") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _write_cache_unlocked(data: dict) -> None:
+    try:
+        with open(CACHE_FILE, "w") as f:
+            json.dump(data, f)
+    except Exception:
+        pass
+
 
 def should_sync_calendar(user_id: int) -> bool:
     if redis_client:
@@ -163,19 +186,11 @@ def should_sync_calendar(user_id: int) -> bool:
         except Exception:
             pass
     with _cache_file_lock:
-        if not os.path.exists(CACHE_FILE):
-            return True
-        try:
-            with open(CACHE_FILE, "r") as f:
-                data = json.load(f)
-                if not isinstance(data, dict):
-                    return True
-                last_fetch = data.get(str(user_id)) or data.get("last_fetch", 0)
-                if time.time() - last_fetch > CALENDAR_SYNC_TTL_SECONDS:
-                    return True
-        except Exception:
-            return True
-    return False
+        data = _read_cache_unlocked()
+        users = data.get("users") if isinstance(data.get("users"), dict) else data
+        last_fetch = users.get(str(user_id)) or 0
+        return (time.time() - last_fetch) > CALENDAR_SYNC_TTL_SECONDS
+
 
 def update_sync_timestamp(user_id: int, success: bool = True):
     if redis_client:
@@ -185,107 +200,174 @@ def update_sync_timestamp(user_id: int, success: bool = True):
             return
         except Exception:
             pass
-    try:
-        t = time.time() if success else (time.time() - CALENDAR_SYNC_TTL_SECONDS + CALENDAR_RETRY_TTL_SECONDS)
-        with _cache_file_lock:
-            data = {}
-            if os.path.exists(CACHE_FILE):
-                try:
-                    with open(CACHE_FILE, "r") as f:
-                        data = json.load(f)
-                        if not isinstance(data, dict):
-                            data = {}
-                except Exception:
-                    data = {}
-            data[str(user_id)] = t
-            data.pop("last_fetch", None)
-            with open(CACHE_FILE, "w") as f:
-                json.dump(data, f)
-    except Exception:
-        pass
+    t = time.time() if success else (time.time() - CALENDAR_SYNC_TTL_SECONDS + CALENDAR_RETRY_TTL_SECONDS)
+    with _cache_file_lock:
+        data = _read_cache_unlocked()
+        users = data.get("users")
+        if not isinstance(users, dict):
+            users = {}
+        users[str(user_id)] = t
+        data["users"] = users
+        data.pop("last_fetch", None)
+        _write_cache_unlocked(data)
+
+
+def _get_cached_global_feed(now: float) -> tuple[bool, Optional[list]]:
+    """Return (hit, events_or_None). hit=True means feed is cached or backed off."""
+    if redis_client:
+        try:
+            cached = redis_client.get(FF_CALENDAR_FEED_KEY)
+            if cached:
+                parsed = json.loads(cached)
+                if isinstance(parsed, list):
+                    return True, parsed
+            if redis_client.get(FF_CALENDAR_BACKOFF_KEY):
+                return True, None
+        except Exception:
+            pass
+
+    with _cache_file_lock:
+        data = _read_cache_unlocked()
+        feed = data.get("global_feed")
+        if isinstance(feed, dict):
+            if now < feed.get("backoff_until", 0):
+                return True, None
+            events = feed.get("events")
+            fetched_at = feed.get("ts", 0)
+            if isinstance(events, list) and (now - fetched_at) <= CALENDAR_SYNC_TTL_SECONDS:
+                return True, events
+    return False, None
+
+
+def _store_global_feed(now: float, events_data: Optional[list]) -> None:
+    if redis_client:
+        try:
+            if events_data is not None:
+                redis_client.set(FF_CALENDAR_FEED_KEY, json.dumps(events_data), ex=CALENDAR_SYNC_TTL_SECONDS)
+                redis_client.delete(FF_CALENDAR_BACKOFF_KEY)
+            else:
+                redis_client.set(FF_CALENDAR_BACKOFF_KEY, "1", ex=CALENDAR_RETRY_TTL_SECONDS)
+            return
+        except Exception:
+            pass
+
+    with _cache_file_lock:
+        data = _read_cache_unlocked()
+        if events_data is not None:
+            data["global_feed"] = {"ts": now, "backoff_until": 0, "events": events_data}
+        else:
+            prev_feed = data.get("global_feed") if isinstance(data.get("global_feed"), dict) else {}
+            data["global_feed"] = {
+                "ts": prev_feed.get("ts", 0),
+                "backoff_until": now + CALENDAR_RETRY_TTL_SECONDS,
+                "events": prev_feed.get("events"),
+            }
+        _write_cache_unlocked(data)
+
+
+def _fetch_global_calendar_events() -> Optional[list]:
+    """Fetch Forex Factory feed once globally across all users with backoff on upstream failure."""
+    now = time.time()
+    hit, cached = _get_cached_global_feed(now)
+    if hit:
+        return cached
+
+    with _global_fetch_lock:
+        now = time.time()
+        hit, cached = _get_cached_global_feed(now)
+        if hit:
+            return cached
+
+        url = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
+        headers = {"User-Agent": "Mozilla/5.0"}
+        try:
+            response = requests.get(url, headers=headers, timeout=5)
+            if response.status_code == 200:
+                events_data = response.json()
+                _store_global_feed(now, events_data)
+                print("Forex calendar synced successfully.")
+                return events_data
+            if response.status_code == 429:
+                print("Forex calendar sync rate limited (HTTP 429). Backing off for 5 minutes.")
+            else:
+                print(f"Forex calendar sync failed with status code {response.status_code}. Backing off for 5 minutes.")
+        except Exception as e:
+            print(f"Error syncing forex calendar: {e}")
+
+        _store_global_feed(now, None)
+        return None
+
 
 def sync_forex_calendar(db: Session, user_id: int):
-    url = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
-    headers = {"User-Agent": "Mozilla/5.0"}
-    try:
-        response = requests.get(url, headers=headers, timeout=5)
-        if response.status_code == 200:
-            events_data = response.json()
-            feed_dates = set()
-            existing_by_key = {
-                (ev.date, ev.title): ev
-                for ev in db.query(JournalMarketEvent).filter(
-                    JournalMarketEvent.user_id == user_id
-                ).all()
-            }
-            for item in events_data:
-                date_iso = item.get("date", "")
-                if not date_iso:
-                    continue
-                
-                try:
-                    dt = datetime.datetime.fromisoformat(date_iso)
-                    date_str = dt.strftime("%Y-%m-%d")
-                    time_str = dt.strftime("%I:%M%p").lower()
-                    if time_str.startswith("0"):
-                        time_str = time_str[1:]
-                except Exception:
-                    # Fallback
-                    date_str = date_iso.split("T")[0]
-                    time_str = "All Day"
-
-                feed_dates.add(date_str)
-                
-                title = item.get("title", "Unknown Event")
-                category = item.get("country", "USD")
-                impact = item.get("impact", "High")
-                forecast = item.get("forecast", "")
-                previous = item.get("previous", "")
-                
-                key = (date_str, title)
-                duplicate = existing_by_key.get(key)
-                
-                if duplicate:
-                    duplicate.time = time_str
-                    duplicate.category = category
-                    duplicate.impact = impact
-                    duplicate.forecast = forecast
-                    duplicate.previous = previous
-                else:
-                    new_event = JournalMarketEvent(
-                        user_id=user_id,
-                        date=date_str,
-                        time=time_str,
-                        title=title,
-                        category=category,
-                        impact=impact,
-                        actual="",
-                        forecast=forecast,
-                        previous=previous,
-                        notes="Auto-Fetched"
-                    )
-                    db.add(new_event)
-                    existing_by_key[key] = new_event
-
-            if feed_dates:
-                db.query(JournalMarketEvent).filter(
-                    JournalMarketEvent.user_id == user_id,
-                    JournalMarketEvent.notes == "Auto-Fetched",
-                    ~JournalMarketEvent.date.in_(feed_dates),
-                ).delete(synchronize_session=False)
-
-            db.commit()
-            update_sync_timestamp(user_id, success=True)
-            print("Forex calendar synced successfully.")
-        elif response.status_code == 429:
-            print("Forex calendar sync rate limited (HTTP 429). Backing off for 5 minutes.")
-            update_sync_timestamp(user_id, success=False)
-        else:
-            print(f"Forex calendar sync failed with status code {response.status_code}. Backing off for 5 minutes.")
-            update_sync_timestamp(user_id, success=False)
-    except Exception as e:
-        print(f"Error syncing forex calendar: {e}")
+    events_data = _fetch_global_calendar_events()
+    if events_data is None:
         update_sync_timestamp(user_id, success=False)
+        return
+
+    feed_dates = set()
+    existing_by_key = {
+        (ev.date, ev.title): ev
+        for ev in db.query(JournalMarketEvent).filter(
+            JournalMarketEvent.user_id == user_id
+        ).all()
+    }
+    for item in events_data:
+        date_iso = item.get("date", "")
+        if not date_iso:
+            continue
+
+        try:
+            dt = datetime.datetime.fromisoformat(date_iso)
+            date_str = dt.strftime("%Y-%m-%d")
+            time_str = dt.strftime("%I:%M%p").lower()
+            if time_str.startswith("0"):
+                time_str = time_str[1:]
+        except Exception:
+            date_str = date_iso.split("T")[0]
+            time_str = "All Day"
+
+        feed_dates.add(date_str)
+
+        title = item.get("title", "Unknown Event")
+        category = item.get("country", "USD")
+        impact = item.get("impact", "High")
+        forecast = item.get("forecast", "")
+        previous = item.get("previous", "")
+
+        key = (date_str, title)
+        duplicate = existing_by_key.get(key)
+
+        if duplicate:
+            duplicate.time = time_str
+            duplicate.category = category
+            duplicate.impact = impact
+            duplicate.forecast = forecast
+            duplicate.previous = previous
+        else:
+            new_event = JournalMarketEvent(
+                user_id=user_id,
+                date=date_str,
+                time=time_str,
+                title=title,
+                category=category,
+                impact=impact,
+                actual="",
+                forecast=forecast,
+                previous=previous,
+                notes="Auto-Fetched"
+            )
+            db.add(new_event)
+            existing_by_key[key] = new_event
+
+    if feed_dates:
+        db.query(JournalMarketEvent).filter(
+            JournalMarketEvent.user_id == user_id,
+            JournalMarketEvent.notes == "Auto-Fetched",
+            ~JournalMarketEvent.date.in_(feed_dates),
+        ).delete(synchronize_session=False)
+
+    db.commit()
+    update_sync_timestamp(user_id, success=True)
 
 @router.get("/market_events", response_model=List[MarketEventOut])
 def get_market_events(
@@ -391,22 +473,23 @@ def clear_market_events(user: User = Depends(get_current_user), db: Session = De
 def get_rule_checks(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return db.query(JournalRuleCheck).join(JournalTrade).filter(JournalTrade.user_id == user.id).order_by(JournalRuleCheck.created_at.desc()).all()
 
-@router.post("/rule_checks/bulk")
-def bulk_rule_checks(data: RuleCheckBulk, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    trade = db.query(JournalTrade).filter(JournalTrade.id == data.trade_id, JournalTrade.user_id == user.id).first()
-    if not trade:
-        raise HTTPException(status_code=404, detail="Trade not found.")
-
+def apply_rule_checks_to_trade(
+    db: Session,
+    user_id: int,
+    trade: JournalTrade,
+    date_str: str,
+    checks: list,
+) -> tuple[int, int]:
+    """Replace rule compliance checks for a trade and keep Rule and trade counters synced."""
     followed = 0
     broken = 0
 
-    # Reverse prior rule counters for this trade before replacing checks
-    existing_checks = db.query(JournalRuleCheck).filter(JournalRuleCheck.trade_id == data.trade_id).all()
+    existing_checks = db.query(JournalRuleCheck).filter(JournalRuleCheck.trade_id == trade.id).all()
     if existing_checks:
         prev_rule_ids = {c.rule_id for c in existing_checks}
         prev_rules = {
             r.id: r
-            for r in db.query(Rule).filter(Rule.user_id == user.id, Rule.id.in_(prev_rule_ids)).all()
+            for r in db.query(Rule).filter(Rule.user_id == user_id, Rule.id.in_(prev_rule_ids)).all()
         }
         for prev in existing_checks:
             prev_rule = prev_rules.get(prev.rule_id)
@@ -414,14 +497,14 @@ def bulk_rule_checks(data: RuleCheckBulk, user: User = Depends(get_current_user)
                 prev_rule.times_checked = max(0, (prev_rule.times_checked or 0) - 1)
                 if not prev.was_followed:
                     prev_rule.times_broken = max(0, (prev_rule.times_broken or 0) - 1)
-        db.query(JournalRuleCheck).filter(JournalRuleCheck.trade_id == data.trade_id).delete()
+        db.query(JournalRuleCheck).filter(JournalRuleCheck.trade_id == trade.id).delete()
 
-    requested_rule_ids = {c.rule_id for c in data.checks}
+    requested_rule_ids = {c.rule_id for c in checks}
     rules_by_id = (
         {
             r.id: r
             for r in db.query(Rule).filter(
-                Rule.user_id == user.id,
+                Rule.user_id == user_id,
                 Rule.id.in_(requested_rule_ids),
             ).all()
         }
@@ -429,21 +512,18 @@ def bulk_rule_checks(data: RuleCheckBulk, user: User = Depends(get_current_user)
         else {}
     )
 
-    for check in data.checks:
-        # Verify rule belongs to user
+    for check in checks:
         rule = rules_by_id.get(check.rule_id)
         if not rule:
             continue
 
-        rule_check = JournalRuleCheck(
-            trade_id=data.trade_id,
+        db.add(JournalRuleCheck(
+            trade_id=trade.id,
             rule_id=check.rule_id,
             was_followed=check.was_followed,
-            date=data.date
-        )
-        db.add(rule_check)
+            date=date_str
+        ))
 
-        # Update metrics on the rule itself
         rule.times_checked = (rule.times_checked or 0) + 1
         if not check.was_followed:
             broken += 1
@@ -451,10 +531,24 @@ def bulk_rule_checks(data: RuleCheckBulk, user: User = Depends(get_current_user)
         else:
             followed += 1
 
-    # Update trade compliance scores
     trade.rules_followed_count = followed
     trade.rules_broken_count = broken
+    return followed, broken
 
-    db.commit()
+
+@router.post("/rule_checks/bulk")
+def bulk_rule_checks(data: RuleCheckBulk, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    trade = db.query(JournalTrade).filter(JournalTrade.id == data.trade_id, JournalTrade.user_id == user.id).first()
+    if not trade:
+        raise HTTPException(status_code=404, detail="Trade not found.")
+
+    from routers.journal_trades import sync_journal_trade_to_platform
+    try:
+        followed, broken = apply_rule_checks_to_trade(db, user.id, trade, data.date, data.checks)
+        sync_journal_trade_to_platform(trade, user, db, commit=False)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
 
     return {"success": True, "followed": followed, "broken": broken}

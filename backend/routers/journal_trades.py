@@ -20,145 +20,147 @@ def sync_journal_trade_to_platform(
     db: Session,
     pre_trade_approved: bool = False,
     actual_risk_override: Optional[float] = None,
+    commit: bool = True,
 ) -> Optional[dict]:
+    from models import Trade, Profile
+    from scoring import (
+        compute_discipline_score,
+        calculate_rdi,
+        calculate_evi,
+        detect_biases,
+        check_consecutive_losses,
+    )
+
+    jt_date = jt.date
+    matched_trade = db.query(Trade).filter(
+        Trade.user_id == user.id,
+        Trade.journal_trade_id == jt.id,
+    ).first()
+
+    profile = db.query(Profile).filter(Profile.user_id == user.id).first()
+    capital = profile.capital if profile else 10000.0
+    risk_percent = profile.risk_percent if profile else 1.0
+
+    planned_risk = capital * risk_percent / 100.0
+    if actual_risk_override is not None:
+        actual_risk = actual_risk_override
+    elif matched_trade and matched_trade.actual_risk is not None and jt.net_pnl_usd >= 0:
+        actual_risk = matched_trade.actual_risk
+    else:
+        actual_risk = abs(jt.net_pnl_usd) if jt.net_pnl_usd < 0 else planned_risk
+
     try:
-        from models import Trade, Profile
-        from scoring import (
-            compute_discipline_score,
-            calculate_rdi,
-            calculate_evi,
-            detect_biases,
-            check_consecutive_losses,
-        )
-        
-        jt_date = jt.date
-        matched_trade = db.query(Trade).filter(
-            Trade.user_id == user.id,
-            Trade.journal_trade_id == jt.id,
-        ).first()
+        mistakes_list = json.loads(jt.mistakes or "[]")
+    except Exception:
+        mistakes_list = []
+    active_mistakes = [m for m in mistakes_list if m and m != "No Mistake"]
+    rule_followed = len(active_mistakes) == 0 and (jt.rules_broken_count or 0) == 0
 
-        profile = db.query(Profile).filter(Profile.user_id == user.id).first()
-        capital = profile.capital if profile else 10000.0
-        risk_percent = profile.risk_percent if profile else 1.0
+    outcome_lower = (jt.outcome or "Breakeven").lower()
+    emotion_b = jt.emotion_before or "Neutral"
+    emotion_a = jt.emotion_after or "Neutral"
 
-        planned_risk = capital * risk_percent / 100.0
-        if actual_risk_override is not None:
-            actual_risk = actual_risk_override
-        elif matched_trade and matched_trade.actual_risk is not None and jt.net_pnl_usd >= 0:
-            actual_risk = matched_trade.actual_risk
-        else:
-            actual_risk = abs(jt.net_pnl_usd) if jt.net_pnl_usd < 0 else planned_risk
+    try:
+        dt_val = datetime.datetime.strptime(jt_date, "%Y-%m-%d")
+    except Exception:
+        dt_val = datetime.datetime.utcnow()
 
-        try:
-            mistakes_list = json.loads(jt.mistakes or "[]")
-        except Exception:
-            mistakes_list = []
-        active_mistakes = [m for m in mistakes_list if m and m != "No Mistake"]
-        rule_followed = len(active_mistakes) == 0 and (jt.rules_broken_count or 0) == 0
+    all_user_trades = db.query(Trade).filter(
+        Trade.user_id == user.id
+    ).order_by(Trade.timestamp.asc(), Trade.id.asc()).all()
 
-        outcome_lower = (jt.outcome or "Breakeven").lower()
-        emotion_b = jt.emotion_before or "Neutral"
-        emotion_a = jt.emotion_after or "Neutral"
+    if matched_trade:
+        idx = next((i for i, t in enumerate(all_user_trades) if t.id == matched_trade.id), len(all_user_trades))
+        past_trades = all_user_trades[:idx]
+    else:
+        past_trades = all_user_trades
 
-        try:
-            dt_val = datetime.datetime.strptime(jt_date, "%Y-%m-%d")
-        except Exception:
-            dt_val = datetime.datetime.utcnow()
+    new_trade_dict = {
+        "timestamp": dt_val.isoformat(),
+        "actual_risk": actual_risk,
+        "planned_risk": planned_risk,
+        "rule_followed": rule_followed,
+        "emotion_before": emotion_b,
+        "emotion_after": emotion_a,
+        "outcome": outcome_lower,
+    }
 
-        all_user_trades = db.query(Trade).filter(
-            Trade.user_id == user.id
-        ).order_by(Trade.timestamp.asc(), Trade.id.asc()).all()
+    discipline_score = compute_discipline_score(past_trades, new_trade_dict)
+    rdi = calculate_rdi(actual_risk, planned_risk)
+    evi_val = calculate_evi(emotion_b, emotion_a)
+    biases = detect_biases(past_trades, new_trade_dict)
+    consecutive_loss = check_consecutive_losses(past_trades)
 
-        if matched_trade:
-            idx = next((i for i, t in enumerate(all_user_trades) if t.id == matched_trade.id), len(all_user_trades))
-            past_trades = all_user_trades[:idx]
-        else:
-            past_trades = all_user_trades
+    violations = []
+    if actual_risk > planned_risk:
+        violations.append("Over-risking")
+    if not rule_followed:
+        violations.append("Rule violation")
+    if consecutive_loss:
+        violations.append("Trading after 2 consecutive losses")
+    for bias in biases:
+        violations.append(bias)
+    for m in active_mistakes:
+        if m not in violations:
+            violations.append(m)
 
-        new_trade_dict = {
-            "timestamp": dt_val.isoformat(),
-            "actual_risk": actual_risk,
-            "planned_risk": planned_risk,
-            "rule_followed": rule_followed,
-            "emotion_before": emotion_b,
-            "emotion_after": emotion_a,
-            "outcome": outcome_lower,
-        }
+    daily_loss = abs(jt.net_pnl_usd) if jt.net_pnl_usd < 0 else 0.0
 
-        discipline_score = compute_discipline_score(past_trades, new_trade_dict)
-        rdi = calculate_rdi(actual_risk, planned_risk)
-        evi_val = calculate_evi(emotion_b, emotion_a)
-        biases = detect_biases(past_trades, new_trade_dict)
-        consecutive_loss = check_consecutive_losses(past_trades)
-
-        violations = []
-        if actual_risk > planned_risk:
-            violations.append("Over-risking")
-        if not rule_followed:
-            violations.append("Rule violation")
-        if consecutive_loss:
-            violations.append("Trading after 2 consecutive losses")
-        for bias in biases:
-            violations.append(bias)
-        for m in active_mistakes:
-            if m not in violations:
-                violations.append(m)
-
-        daily_loss = abs(jt.net_pnl_usd) if jt.net_pnl_usd < 0 else 0.0
-
-        if matched_trade:
-            matched_trade.planned_risk = planned_risk
-            matched_trade.actual_risk = actual_risk
-            matched_trade.emotion_before = emotion_b
-            matched_trade.emotion_after = emotion_a
-            matched_trade.rule_followed = rule_followed
-            matched_trade.outcome = outcome_lower
-            matched_trade.pnl_amount = jt.net_pnl_usd
-            matched_trade.rdi = round(rdi, 3)
-            matched_trade.evi = round(evi_val, 2)
-            matched_trade.discipline_score = discipline_score
-            matched_trade.daily_loss = daily_loss
-            matched_trade.violations = json.dumps(violations)
+    if matched_trade:
+        matched_trade.planned_risk = planned_risk
+        matched_trade.actual_risk = actual_risk
+        matched_trade.emotion_before = emotion_b
+        matched_trade.emotion_after = emotion_a
+        matched_trade.rule_followed = rule_followed
+        matched_trade.outcome = outcome_lower
+        matched_trade.pnl_amount = jt.net_pnl_usd
+        matched_trade.rdi = round(rdi, 3)
+        matched_trade.evi = round(evi_val, 2)
+        matched_trade.discipline_score = discipline_score
+        matched_trade.daily_loss = daily_loss
+        matched_trade.violations = json.dumps(violations)
+        if commit:
             db.commit()
-            return {
-                "rdi": matched_trade.rdi,
-                "evi": matched_trade.evi,
-                "discipline_score": matched_trade.discipline_score,
-                "violations": violations,
-            }
-
-        new_trade = Trade(
-            user_id=user.id,
-            capital=capital,
-            risk_percent=risk_percent,
-            planned_risk=planned_risk,
-            actual_risk=actual_risk,
-            emotion_before=emotion_b,
-            emotion_after=emotion_a,
-            rule_followed=rule_followed,
-            outcome=outcome_lower,
-            pnl_amount=jt.net_pnl_usd,
-            rdi=round(rdi, 3),
-            evi=round(evi_val, 2),
-            discipline_score=discipline_score,
-            daily_loss=daily_loss,
-            violations=json.dumps(violations),
-            pre_trade_approved=pre_trade_approved,
-            journal_trade_id=jt.id,
-            timestamp=dt_val
-        )
-        db.add(new_trade)
-        db.commit()
+        else:
+            db.flush()
         return {
-            "rdi": new_trade.rdi,
-            "evi": new_trade.evi,
-            "discipline_score": new_trade.discipline_score,
+            "rdi": matched_trade.rdi,
+            "evi": matched_trade.evi,
+            "discipline_score": matched_trade.discipline_score,
             "violations": violations,
         }
-    except Exception as e:
-        db.rollback()
-        print(f"Failed to sync journal trade backward: {e}")
-        return None
+
+    new_trade = Trade(
+        user_id=user.id,
+        capital=capital,
+        risk_percent=risk_percent,
+        planned_risk=planned_risk,
+        actual_risk=actual_risk,
+        emotion_before=emotion_b,
+        emotion_after=emotion_a,
+        rule_followed=rule_followed,
+        outcome=outcome_lower,
+        pnl_amount=jt.net_pnl_usd,
+        rdi=round(rdi, 3),
+        evi=round(evi_val, 2),
+        discipline_score=discipline_score,
+        daily_loss=daily_loss,
+        violations=json.dumps(violations),
+        pre_trade_approved=pre_trade_approved,
+        journal_trade_id=jt.id,
+        timestamp=dt_val
+    )
+    db.add(new_trade)
+    if commit:
+        db.commit()
+    else:
+        db.flush()
+    return {
+        "rdi": new_trade.rdi,
+        "evi": new_trade.evi,
+        "discipline_score": new_trade.discipline_score,
+        "violations": violations,
+    }
 
 def format_trade_out(trade: JournalTrade, behavioral_metrics: Optional[dict] = None) -> dict:
     try:
@@ -268,19 +270,28 @@ def create_trade(data: JournalTradeCreate, user: User = Depends(get_current_user
         emotion_before=data.emotion_before or "Neutral",
         emotion_after=data.emotion_after or "Neutral"
     )
-    db.add(trade)
-    db.commit()
-    db.refresh(trade)
-    
-    # Sync backward to platform Trade table
-    behavioral_metrics = sync_journal_trade_to_platform(
-        trade,
-        user,
-        db,
-        pre_trade_approved=bool(data.pre_trade_approved),
-        actual_risk_override=data.actual_risk,
-    )
-    
+    from routers.journal_elements import apply_rule_checks_to_trade
+    try:
+        db.add(trade)
+        db.flush()
+
+        if data.rule_checks:
+            apply_rule_checks_to_trade(db, user.id, trade, trade.date, data.rule_checks)
+
+        behavioral_metrics = sync_journal_trade_to_platform(
+            trade,
+            user,
+            db,
+            pre_trade_approved=bool(data.pre_trade_approved),
+            actual_risk_override=data.actual_risk,
+            commit=False,
+        )
+        db.commit()
+        db.refresh(trade)
+    except Exception:
+        db.rollback()
+        raise
+
     return format_trade_out(trade, behavioral_metrics=behavioral_metrics)
 
 @router.put("/trades/{trade_id}", response_model=JournalTradeOut)
@@ -335,12 +346,15 @@ def update_trade(trade_id: int, data: JournalTradeUpdate, user: User = Depends(g
     if data.emotion_after is not None:
         trade.emotion_after = data.emotion_after
 
-    db.commit()
-    db.refresh(trade)
-    
-    # Sync modifications backward to platform Trade table
-    sync_journal_trade_to_platform(trade, user, db)
-    
+    try:
+        db.flush()
+        sync_journal_trade_to_platform(trade, user, db, commit=False)
+        db.commit()
+        db.refresh(trade)
+    except Exception:
+        db.rollback()
+        raise
+
     return format_trade_out(trade)
 
 @router.delete("/trades/{trade_id}")
@@ -348,33 +362,36 @@ def delete_trade(trade_id: int, user: User = Depends(get_current_user), db: Sess
     trade = db.query(JournalTrade).filter(JournalTrade.id == trade_id, JournalTrade.user_id == user.id).first()
     if not trade:
         raise HTTPException(status_code=404, detail="Trade not found")
-    
-    # Delete only explicitly linked platform Trade records (journal_trade_id == trade.id)
+
+    from models import Trade
     try:
-        from models import Trade
         linked_trades = db.query(Trade).filter(
             Trade.user_id == user.id,
             Trade.journal_trade_id == trade.id,
         ).all()
         for pt in linked_trades:
             db.delete(pt)
-    except Exception as e:
-        print(f"Failed to delete corresponding platform trade during sync: {e}")
-
-    db.delete(trade)
-    db.commit()
+        db.delete(trade)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     return {"success": True, "message": "Trade deleted successfully"}
 
 @router.delete("/trades")
 def clear_trades(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from models import Trade
     try:
-        from models import Trade
-        db.query(Trade).filter(Trade.user_id == user.id).delete()
-    except Exception as e:
-        print(f"Failed to clear platform trades: {e}")
-        
-    db.query(JournalTrade).filter(JournalTrade.user_id == user.id).delete()
-    db.commit()
+        user_trade_ids = db.query(JournalTrade.id).filter(JournalTrade.user_id == user.id)
+        db.query(JournalRuleCheck).filter(
+            JournalRuleCheck.trade_id.in_(user_trade_ids)
+        ).delete(synchronize_session=False)
+        db.query(Trade).filter(Trade.user_id == user.id).delete(synchronize_session=False)
+        db.query(JournalTrade).filter(JournalTrade.user_id == user.id).delete(synchronize_session=False)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     return {"success": True, "message": "All trades cleared successfully"}
 
 # ── Analytics & Charts ────────────────────────────────────────

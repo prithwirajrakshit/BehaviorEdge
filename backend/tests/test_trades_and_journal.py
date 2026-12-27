@@ -677,6 +677,77 @@ class TestTradesAndJournal(unittest.TestCase):
                 self.assertEqual(len(events), 1)
                 self.assertEqual(events[0]["forecast"], "190K")
 
+    def test_journal_create_with_rule_checks_applies_discipline_penalty_and_rolls_back_on_error(self):
+        today_str = datetime.utcnow().strftime("%Y-%m-%d")
+        rules = self.client.get("/rules/", headers=self.headers).json()
+        r0 = rules[0]["id"]
+
+        res = self.client.post(
+            "/api/journal/trades",
+            headers=self.headers,
+            json={
+                "pair_instrument": "XAUUSD",
+                "date": today_str,
+                "market": "Forex",
+                "direction": "Long",
+                "pnl_usd": 100.0,
+                "fee_usd": 0.0,
+                "net_pnl_usd": 100.0,
+                "outcome": "Win",
+                "emotion_before": "Calm",
+                "emotion_after": "Calm",
+                "rule_checks": [{"rule_id": r0, "was_followed": False}],
+            },
+        )
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body["rules_broken_count"], 1)
+        self.assertEqual(body["behavioral_metrics"]["discipline_score"], 90.0)
+        self.assertIn("Rule violation", body["behavioral_metrics"]["violations"])
+
+        # Sync error must roll back JournalTrade cleanly (no orphan trade committed)
+        from fastapi.testclient import TestClient
+        no_raise_client = TestClient(test_helpers.main.app, raise_server_exceptions=False)
+        with patch("routers.journal_trades.sync_journal_trade_to_platform", side_effect=RuntimeError("sync boom")):
+            failed = no_raise_client.post(
+                "/api/journal/trades",
+                headers=self.headers,
+                json={
+                    "pair_instrument": "EURUSD",
+                    "date": today_str,
+                    "direction": "Short",
+                    "pnl_usd": 50.0,
+                    "net_pnl_usd": 50.0,
+                    "outcome": "Win",
+                },
+            )
+            self.assertEqual(failed.status_code, 500)
+
+        all_trades = self.client.get("/api/journal/trades", headers=self.headers).json()
+        self.assertEqual(len(all_trades), 1)
+
+    def test_forex_calendar_shares_global_feed_across_users(self):
+        h_user1 = test_helpers.auth_headers(sub="cal-user-1", email="cal1@example.com")
+        h_user2 = test_helpers.auth_headers(sub="cal-user-2", email="cal2@example.com")
+        today_iso = f"{datetime.utcnow().strftime('%Y-%m-%d')}T08:30:00-05:00"
+        mock_resp = MagicMock(status_code=200)
+        mock_resp.json.return_value = [
+            {"title": "FOMC Rate Decision", "country": "USD", "date": today_iso, "impact": "High"}
+        ]
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            temp_cache = os.path.join(tmpdir, "shared_cache.json")
+            with patch("routers.journal_elements.CACHE_FILE", temp_cache), \
+                 patch("routers.journal_elements.requests.get", return_value=mock_resp) as mock_get:
+                ev1 = self.client.get("/api/journal/market_events", headers=h_user1)
+                ev2 = self.client.get("/api/journal/market_events", headers=h_user2)
+
+        self.assertEqual(ev1.status_code, 200)
+        self.assertEqual(ev2.status_code, 200)
+        self.assertEqual(len(ev1.json()), 1)
+        self.assertEqual(len(ev2.json()), 1)
+        self.assertEqual(mock_get.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -40,6 +40,10 @@ export default function JournalWorkspace({ initialPage }) {
     const cached = localStorage.getItem('profile_capital')
     return cached ? parseFloat(cached) : 10000
   })
+  const [plannedRisk, setPlannedRisk] = useState(() => {
+    const cached = localStorage.getItem('profile_planned_risk')
+    return cached ? parseFloat(cached) : null
+  })
 
   const showToast = useCallback((message, type = 'success') => {
     setToastMessage(message)
@@ -54,6 +58,11 @@ export default function JournalWorkspace({ initialPage }) {
         if (data && data.capital) {
           setCapital(data.capital)
           localStorage.setItem('profile_capital', data.capital.toString())
+          if (data.risk_percent) {
+            const riskUsd = data.capital * data.risk_percent / 100
+            setPlannedRisk(riskUsd)
+            localStorage.setItem('profile_planned_risk', riskUsd.toString())
+          }
         }
       }
     } catch {
@@ -351,6 +360,7 @@ export default function JournalWorkspace({ initialPage }) {
                     setCurrentPage('trades')
                   }}
                   showToast={showToast}
+                  plannedRisk={plannedRisk}
                 />
               )}
 

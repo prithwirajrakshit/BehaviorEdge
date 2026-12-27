@@ -65,18 +65,17 @@ def log_trade(trade: TradeCreate, user: User = Depends(get_current_user), db: Se
         violations=json.dumps(violations),
         pre_trade_approved=trade.pre_trade_approved
     )
-    db.add(new_trade)
-    db.commit()
-    db.refresh(new_trade)
-
-    # ── Automatically populate corresponding JournalTrade entry ─────
+    from models import JournalTrade
     try:
-        from models import JournalTrade
+        db.add(new_trade)
+        db.flush()
+
+        # Automatically populate corresponding JournalTrade entry in the same transaction
         outcome_str = trade.outcome.capitalize() if trade.outcome else "Breakeven"
         new_jt = JournalTrade(
             user_id=user.id,
             pair_instrument="Logged Trade",
-            date=new_trade.timestamp.strftime("%Y-%m-%d"),
+            date=datetime.datetime.utcnow().strftime("%Y-%m-%d"),
             market="Crypto",
             direction="Long",
             session="",
@@ -103,9 +102,9 @@ def log_trade(trade: TradeCreate, user: User = Depends(get_current_user), db: Se
         new_trade.journal_trade_id = new_jt.id
         db.commit()
         db.refresh(new_trade)
-    except Exception as e:
+    except Exception:
         db.rollback()
-        print(f"Failed to auto-populate JournalTrade: {e}")
+        raise
 
     return new_trade
 
@@ -129,9 +128,8 @@ def delete_trade(trade_id: int, user: User = Depends(get_current_user), db: Sess
     if not trade:
         raise HTTPException(status_code=404, detail="Trade not found")
         
-    # Delete only the explicitly linked JournalTrade record if present
+    from models import JournalTrade
     try:
-        from models import JournalTrade
         if trade.journal_trade_id:
             matching_jt = db.query(JournalTrade).filter(
                 JournalTrade.id == trade.journal_trade_id,
@@ -139,9 +137,10 @@ def delete_trade(trade_id: int, user: User = Depends(get_current_user), db: Sess
             ).first()
             if matching_jt:
                 db.delete(matching_jt)
-    except Exception as e:
-        print(f"Failed to delete corresponding journal trade: {e}")
 
-    db.delete(trade)
-    db.commit()
+        db.delete(trade)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     return {"message": "Trade deleted"}

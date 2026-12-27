@@ -82,3 +82,12 @@ export function formatSignedMoney(value, symbol = "$") {
   const abs = Math.abs(value).toFixed(2);
   return value >= 0 ? `+${symbol}${abs}` : `-${symbol}${abs}`;
 }
+
+export function computeActualRR(netPnl, riskUsd = 100) {
+  const net = Number(netPnl);
+  const risk = Number(riskUsd);
+  if (!Number.isFinite(net) || !Number.isFinite(risk) || risk <= 0 || net === 0) {
+    return "0";
+  }
+  return (net / risk).toFixed(2);
+}

@@ -1,3 +1,4 @@
+import os
 import unittest
 from unittest.mock import patch
 
@@ -329,6 +330,55 @@ class TestAuthAndProfile(unittest.TestCase):
             json={"username": "notblocked", "email": "notblocked@example.com", "password": "password123"},
         )
         self.assertEqual(signup_res.status_code, 200)
+
+    def test_public_email_lookup_removed_and_username_login_does_not_leak_email(self):
+        self.client.post(
+            "/auth/signup",
+            json={"username": "private_trader", "email": "private@example.com", "password": "secret-password-123"},
+        )
+
+        # Removed public PII endpoint must not resolve
+        leaked = self.client.get("/auth/email-by-username/private_trader")
+        self.assertEqual(leaked.status_code, 404)
+
+        # Unknown and wrong-password username login both return identical generic 401
+        missing = self.client.post(
+            "/auth/username-login",
+            json={"username": "nobody_here", "password": "wrong"},
+        )
+        wrong_pw = self.client.post(
+            "/auth/username-login",
+            json={"username": "private_trader", "password": "wrong"},
+        )
+        self.assertEqual(missing.status_code, 401)
+        self.assertEqual(wrong_pw.status_code, 401)
+        self.assertEqual(missing.json()["detail"], wrong_pw.json()["detail"])
+
+        # Valid Supabase password grant via server proxy returns tokens without email
+        from unittest.mock import MagicMock
+        fake_supa = MagicMock(status_code=200)
+        fake_supa.json.return_value = {"access_token": "supa-access", "refresh_token": "supa-refresh"}
+        with patch.dict(os.environ, {"SUPABASE_ANON_KEY": "test-anon-key"}), \
+             patch("routers.auth.httpx.post", return_value=fake_supa) as mock_post:
+            ok = self.client.post(
+                "/auth/username-login",
+                json={"username": "Private_Trader", "password": "secret-password-123"},
+            )
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(ok.json()["provider"], "supabase")
+        self.assertNotIn("email", ok.json())
+        self.assertEqual(mock_post.call_args.kwargs["json"]["email"], "private@example.com")
+
+    def test_supabase_auto_provision_preserves_signup_username_and_dedups_case_insensitively(self):
+        h1 = test_helpers.auth_headers(sub="supa-meta-1", email="john.doe99@example.com", username="Pro_Trader")
+        r1 = self.client.get("/profile/me", headers=h1)
+        self.assertEqual(r1.status_code, 200)
+        self.assertEqual(r1.json()["username"], "Pro_Trader")
+
+        h2 = test_helpers.auth_headers(sub="supa-meta-2", email="other99@example.com", username="pro_trader")
+        r2 = self.client.get("/profile/me", headers=h2)
+        self.assertEqual(r2.status_code, 200)
+        self.assertEqual(r2.json()["username"], "pro_trader1")
 
 
 if __name__ == "__main__":

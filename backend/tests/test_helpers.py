@@ -56,7 +56,7 @@ def get_test_client() -> TestClient:
     return TestClient(main.app)
 
 
-def make_supabase_token(sub: str, email: str) -> str:
+def make_supabase_token(sub: str, email: str, username: str = None) -> str:
     """Create a valid HS256 JWT matching decode_supabase_token expectations."""
     payload = {
         "sub": sub,
@@ -64,9 +64,11 @@ def make_supabase_token(sub: str, email: str) -> str:
         "aud": "authenticated",
         "exp": datetime.utcnow() + timedelta(hours=1),
     }
+    if username:
+        payload["user_metadata"] = {"username": username}
     return jwt.encode(payload, os.environ["SUPABASE_JWT_SECRET"], algorithm="HS256")
 
 
-def auth_headers(sub: str = "supa-uuid-1", email: str = "trader@example.com") -> dict:
-    token = make_supabase_token(sub=sub, email=email)
+def auth_headers(sub: str = "supa-uuid-1", email: str = "trader@example.com", username: str = None) -> dict:
+    token = make_supabase_token(sub=sub, email=email, username=username)
     return {"Authorization": f"Bearer {token}"}
