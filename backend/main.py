@@ -1,6 +1,8 @@
 import os
+import secrets
 import sys
 import time
+from typing import Optional, Tuple
 import redis
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -94,6 +96,82 @@ else:
 
 app.add_middleware(GZipMiddleware, minimum_size=500)
 
+# Connect to Redis for rate-limiting
+from redis_client import redis_client, in_memory_limits, prune_in_memory_security_state
+
+AUTH_RATE_LIMIT = 10
+COACH_RATE_LIMIT = 15
+RATE_LIMIT_WINDOW_SECONDS = 60
+AUTH_RATE_LIMITED_PATHS = {
+    "/auth/login",
+    "/auth/signup",
+    "/auth/forgot-password",
+    "/auth/verify-otp",
+    "/auth/reset-password",
+}
+COACH_RATE_LIMITED_PATHS = {
+    "/coach/chat",
+    "/coach/voice",
+    "/coach/pre-trade",
+}
+
+
+def _resolve_rate_limit_rule(method: str, path: str) -> Optional[Tuple[str, int, str]]:
+    """Return (bucket, max_requests_per_minute, detail_message) if the request is rate-limited."""
+    if method == "OPTIONS":
+        return None
+    if path in AUTH_RATE_LIMITED_PATHS:
+        return path, AUTH_RATE_LIMIT, "Too many requests. Please try again later."
+    if path.startswith("/auth/email-by-username/"):
+        return "email-lookup", AUTH_RATE_LIMIT, "Too many requests. Please try again later."
+    if method == "POST" and path in COACH_RATE_LIMITED_PATHS:
+        return "ai-coach", COACH_RATE_LIMIT, "Too many AI coach requests. Please wait a minute before trying again."
+    return None
+
+
+def _exceeded_rate_limit(bucket: str, client_ip: str, limit: int, current_time: float) -> bool:
+    """Record a request in the sliding window and report whether the caller exceeded the limit."""
+    if redis_client:
+        key = f"rate_limit:{bucket}:{client_ip}"
+        member = f"{current_time}:{secrets.token_hex(4)}"
+        pipeline = redis_client.pipeline()
+        pipeline.zadd(key, {member: current_time})
+        pipeline.zremrangebyscore(key, 0, current_time - RATE_LIMIT_WINDOW_SECONDS)
+        pipeline.zcard(key)
+        pipeline.expire(key, RATE_LIMIT_WINDOW_SECONDS)
+        _, _, request_count, _ = pipeline.execute()
+        return request_count > limit
+
+    if len(in_memory_limits) > 256:
+        prune_in_memory_security_state(current_time)
+    mem_key = f"{bucket}:{client_ip}"
+    recent = [
+        t for t in in_memory_limits.get(mem_key, [])
+        if t > current_time - RATE_LIMIT_WINDOW_SECONDS
+    ]
+    recent.append(current_time)
+    in_memory_limits[mem_key] = recent
+    return len(recent) > limit
+
+
+# Global security middleware for rate limiting auth and AI coach endpoints
+@app.middleware("http")
+async def security_middleware(request: Request, call_next):
+    rule = _resolve_rate_limit_rule(request.method, request.url.path)
+    if rule:
+        bucket, limit, detail = rule
+        client_ip = get_client_ip(request)
+        if _exceeded_rate_limit(bucket, client_ip, limit, time.time()):
+            return JSONResponse(
+                status_code=429,
+                content={"detail": detail},
+                headers={"Retry-After": str(RATE_LIMIT_WINDOW_SECONDS)},
+            )
+
+    return await call_next(request)
+
+
+# Register CORS outermost so even 429 rate-limit responses include CORS headers
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allow_origins,
@@ -102,58 +180,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Connect to Redis for rate-limiting
-from redis_client import redis_client, in_memory_limits, prune_in_memory_security_state
-
-# Global security middleware for rate limiting and lockouts
-@app.middleware("http")
-async def security_middleware(request: Request, call_next):
-    client_ip = get_client_ip(request)
-    path = request.url.path
-    current_time = time.time()
-    
-    # 1. Rate Limiting for sensitive auth endpoints (10 requests per IP per minute per bucket)
-    is_rate_limited_auth = (
-        path in ["/auth/login", "/auth/signup", "/auth/forgot-password", "/auth/verify-otp", "/auth/reset-password"]
-        or path.startswith("/auth/email-by-username/")
-    )
-    if is_rate_limited_auth:
-        bucket = "email-lookup" if path.startswith("/auth/email-by-username/") else path
-        if redis_client:
-            # Redis-backed rate limiter
-            key = f"rate_limit:{bucket}:{client_ip}"
-            pipeline = redis_client.pipeline()
-            pipeline.zadd(key, {str(current_time): current_time})
-            pipeline.zremrangebyscore(key, 0, current_time - 60)
-            pipeline.zcard(key)
-            pipeline.expire(key, 60)
-            _, _, request_count, _ = pipeline.execute()
-            
-            if request_count > 10:
-                return JSONResponse(
-                    status_code=429,
-                    content={"detail": "Too many requests. Please try again later."}
-                )
-        else:
-            # In-memory rate limiter fallback with periodic pruning
-            if len(in_memory_limits) > 256:
-                prune_in_memory_security_state(current_time)
-            mem_key = f"{bucket}:{client_ip}"
-            if mem_key not in in_memory_limits:
-                in_memory_limits[mem_key] = []
-            # Clean old timestamps (older than 60s)
-            in_memory_limits[mem_key] = [t for t in in_memory_limits[mem_key] if t > current_time - 60]
-            in_memory_limits[mem_key].append(current_time)
-            
-            if len(in_memory_limits[mem_key]) > 10:
-                return JSONResponse(
-                    status_code=429,
-                    content={"detail": "Too many requests. Please try again later."}
-                )
-
-    response = await call_next(request)
-    return response
 
 # Custom Global Exception Handlers (no stack traces leaked to client)
 @app.exception_handler(RequestValidationError)

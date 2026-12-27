@@ -26,7 +26,7 @@ load_dotenv()
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+pwd_context = CryptContext(schemes=["argon2", "bcrypt"], deprecated="auto")
 SECRET_KEY = LOCAL_SECRET_KEY
 ALGORITHM = "HS256"
 
@@ -139,7 +139,11 @@ def login(data: UserLogin, request: Request, db: Session = Depends(get_db)):
     else:
         if lock_subject in in_memory_lockouts:
             del in_memory_lockouts[lock_subject]
-            
+
+    if pwd_context.needs_update(user.password_hash):
+        user.password_hash = hash_password(data.password)
+        db.commit()
+
     log_auth_event(True, data.username, client_ip, "Successful login")
     token = create_token({"sub": user.username})
     return {"access_token": token, "token_type": "bearer"}

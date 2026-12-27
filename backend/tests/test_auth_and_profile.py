@@ -235,6 +235,79 @@ class TestAuthAndProfile(unittest.TestCase):
         dup_res = self.client.put("/profile/me", headers=h2, json={"username": "Edge_Master"})
         self.assertEqual(dup_res.status_code, 400)
 
+    def test_passwords_use_argon2id_and_migrate_legacy_bcrypt_on_login(self):
+        from passlib.context import CryptContext
+
+        signup_res = self.client.post(
+            "/auth/signup",
+            json={"username": "argonuser", "email": "argon@example.com", "password": "strong-password-123"},
+        )
+        self.assertEqual(signup_res.status_code, 200)
+
+        legacy_ctx = CryptContext(schemes=["bcrypt"], deprecated="auto")
+        legacy_hash = legacy_ctx.hash("legacy-password-123")
+        db = test_helpers.SessionLocal()
+        try:
+            argon_user = db.query(User).filter(User.username == "argonuser").first()
+            self.assertTrue(argon_user.password_hash.startswith("$argon2id$"))
+
+            legacy_user = User(
+                username="legacyuser",
+                email="legacy@example.com",
+                password_hash=legacy_hash,
+            )
+            db.add(legacy_user)
+            db.commit()
+        finally:
+            db.close()
+
+        login_res = self.client.post(
+            "/auth/login",
+            json={"username": "legacyuser", "password": "legacy-password-123"},
+        )
+        self.assertEqual(login_res.status_code, 200)
+
+        db = test_helpers.SessionLocal()
+        try:
+            upgraded_user = db.query(User).filter(User.username == "legacyuser").first()
+            self.assertTrue(upgraded_user.password_hash.startswith("$argon2id$"))
+        finally:
+            db.close()
+
+    @patch("routers.coach.get_gemini_response", return_value="Disciplined setup confirmed.")
+    def test_ai_coach_rate_limiting_returns_429_with_cors_and_isolated_buckets(self, _mock_ai):
+        headers = test_helpers.auth_headers(sub="supa-coach-rl", email="coachrl@example.com")
+        headers["Origin"] = "http://localhost:5173"
+
+        for i in range(15):
+            res = self.client.post(
+                "/coach/chat",
+                headers=headers,
+                json={"role": "user", "content": f"Check trade {i}"},
+            )
+            self.assertEqual(res.status_code, 200, f"Request {i + 1} failed unexpectedly: {res.text}")
+
+        blocked = self.client.post(
+            "/coach/chat",
+            headers=headers,
+            json={"role": "user", "content": "Over limit message"},
+        )
+        self.assertEqual(blocked.status_code, 429)
+        self.assertEqual(blocked.headers.get("retry-after"), "60")
+        self.assertEqual(blocked.headers.get("access-control-allow-origin"), "http://localhost:5173")
+        self.assertIn("Too many AI coach requests", blocked.json()["detail"])
+
+        # Reading history (GET) is not blocked by the AI inference rate limit
+        history_res = self.client.get("/coach/history", headers=headers)
+        self.assertEqual(history_res.status_code, 200)
+
+        # Auth bucket remains independent from AI Coach rate limit
+        signup_res = self.client.post(
+            "/auth/signup",
+            json={"username": "notblocked", "email": "notblocked@example.com", "password": "password123"},
+        )
+        self.assertEqual(signup_res.status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main()
