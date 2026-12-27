@@ -5,6 +5,7 @@ import {
   formatRecordingTime,
   getAudioFileExtension,
   normalizeSavedVoice,
+  parseMessageSegments,
 } from '../src/hooks/voiceHelpers.js'
 
 test('formatRecordingTime formats seconds cleanly as M:SS', () => {
@@ -33,4 +34,12 @@ test('normalizeSavedVoice migrates legacy voice ids into male/female', () => {
   assert.equal(normalizeSavedVoice('in_neerja'), 'female')
   assert.equal(normalizeSavedVoice('female'), 'female')
   assert.equal(normalizeSavedVoice('unknown_voice'), 'male')
+})
+
+test('parseMessageSegments converts **bold** spans cleanly', () => {
+  assert.deepEqual(parseMessageSegments('Practice **risk rules** daily.'), [
+    { text: 'Practice ', bold: false },
+    { text: 'risk rules', bold: true },
+    { text: ' daily.', bold: false },
+  ])
 })

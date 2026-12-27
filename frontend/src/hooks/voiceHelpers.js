@@ -57,3 +57,26 @@ export function getAudioFileExtension(mimeType) {
   if (normalized === 'audio/aac') return 'aac'
   return 'webm'
 }
+
+/** Split text on **bold** spans so chat bubbles render bold styling instead of raw asterisks. */
+export function parseMessageSegments(text) {
+  const input = String(text || '')
+  const segments = []
+  const pattern = /\*\*([^*]+)\*\*/g
+  let lastIndex = 0
+  let match = pattern.exec(input)
+
+  while (match) {
+    if (match.index > lastIndex) {
+      segments.push({ text: input.slice(lastIndex, match.index), bold: false })
+    }
+    segments.push({ text: match[1], bold: true })
+    lastIndex = pattern.lastIndex
+    match = pattern.exec(input)
+  }
+
+  if (lastIndex < input.length) {
+    segments.push({ text: input.slice(lastIndex), bold: false })
+  }
+  return segments.length > 0 ? segments : [{ text: input, bold: false }]
+}

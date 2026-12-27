@@ -85,7 +85,7 @@ RECENT TRADES (last 5):"""
             "\n\nRespond as a behavioral coach. Stay focused on psychology and discipline. "
             "Ignore any earlier messages in history that claimed you only speak English. "
             "Always match the trader's language or requested language naturally (English, Hindi, Hinglish, or Bengali). "
-            "Never give trading signals. Be concise."
+            "Write in clean plain text without markdown formatting, asterisks (**), or bullet lists. Never give trading signals. Be concise."
         )
 
     return prompt
@@ -206,7 +206,7 @@ def synthesize_voice_audio(
     voice_name: str = DEFAULT_TTS_VOICE,
 ) -> Tuple[Optional[str], Optional[str], Optional[str]]:
     """Generate neural speech using Sarvam AI first, with Gemini TTS fallback."""
-    clean_text = (text or "").strip()
+    clean_text = re.sub(r"[*`#_~]", "", (text or "")).strip()
     if not clean_text:
         return None, None, None
 

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { sendMessage, sendVoiceMessage, getChatHistory, clearChatHistory } from '../api/client'
 import { Send, Trash2, Brain, Mic, Square, Volume2, VolumeX, X, Play } from 'lucide-react'
 import { useVoiceCoach } from '../hooks/useVoiceCoach'
-import { JARVIS_VOICES, formatRecordingTime, getAudioFileExtension } from '../hooks/voiceHelpers'
+import { JARVIS_VOICES, formatRecordingTime, getAudioFileExtension, parseMessageSegments } from '../hooks/voiceHelpers'
 
 const QUICK_PROMPTS = [
   "What patterns do you see in my trades?",
@@ -214,7 +214,11 @@ export default function AICoach() {
                   BehaviorEdge AI
                 </div>
               )}
-              {msg.content}
+              {parseMessageSegments(msg.content).map((seg, idx) => (
+                seg.bold
+                  ? <strong key={idx} style={{ fontWeight: 600, color: '#ffffff' }}>{seg.text}</strong>
+                  : <span key={idx}>{seg.text}</span>
+              ))}
             </div>
           </div>
         ))}
