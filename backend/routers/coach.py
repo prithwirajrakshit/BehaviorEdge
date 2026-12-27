@@ -104,7 +104,8 @@ ALLOWED_AUDIO_MIME_TYPES = {
 }
 CHAT_MODELS = (
     os.getenv("GEMINI_CHAT_MODEL", "gemini-2.5-flash"),
-    "gemini-2.5-flash-lite",
+    "gemini-3.5-flash-lite",
+    "gemini-flash-lite-latest",
 )
 TTS_MODELS = (
     os.getenv("GEMINI_TTS_MODEL", "gemini-3.8-flash-lite-tts"),
