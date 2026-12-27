@@ -27,8 +27,10 @@ test('decodeBase64Audio decodes WAV header bytes cleanly', () => {
   assert.equal(decodeBase64Audio(''), null)
 })
 
-test('normalizeSavedVoice migrates legacy voice ids and invalid entries', () => {
-  assert.equal(normalizeSavedVoice('Charon'), 'jarvis')
-  assert.equal(normalizeSavedVoice('in_prabhat'), 'in_prabhat')
-  assert.equal(normalizeSavedVoice('unknown_voice'), 'jarvis')
+test('normalizeSavedVoice migrates legacy voice ids into male/female', () => {
+  assert.equal(normalizeSavedVoice('Charon'), 'male')
+  assert.equal(normalizeSavedVoice('in_prabhat'), 'male')
+  assert.equal(normalizeSavedVoice('in_neerja'), 'female')
+  assert.equal(normalizeSavedVoice('female'), 'female')
+  assert.equal(normalizeSavedVoice('unknown_voice'), 'male')
 })

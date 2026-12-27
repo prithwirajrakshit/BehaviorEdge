@@ -12,6 +12,7 @@ from google.genai import types
 from dotenv import load_dotenv
 import base64
 import datetime
+import httpx
 import io
 import json
 import logging
@@ -75,10 +76,14 @@ RECENT TRADES (last 5):"""
         prompt += (
             "\n\nRespond as a concise, calm spoken behavioral coach talking with the trader over voice. "
             "Stay focused on psychology and discipline. Never give trading signals. "
+            "Match the trader's language naturally (English, Hindi in Devanagari script, or Bengali in Bengali script; never refuse Hindi or Bengali). "
             "Keep your reply under 85 words, conversational, and do not use markdown formatting, asterisks, or bullet lists."
         )
     else:
-        prompt += "\n\nRespond as a behavioral coach. Stay focused on psychology and discipline. Never give trading signals. Be concise."
+        prompt += (
+            "\n\nRespond as a behavioral coach. Stay focused on psychology and discipline. "
+            "Match the trader's language naturally (English, Hindi, Hinglish, or Bengali). Never give trading signals. Be concise."
+        )
 
     return prompt
 
@@ -103,18 +108,18 @@ TTS_MODELS = (
     "gemini-3.8-flash-tts",
     "gemini-2.5-flash-preview-tts",
 )
-DEFAULT_TTS_VOICE = "jarvis"
-VOICE_PRESETS = {
-    "jarvis": {"voice": "Charon", "language_code": "en-GB"},
-    "us_andrew": {"voice": "Fenrir", "language_code": "en-US"},
-    "in_prabhat": {"voice": "Charon", "language_code": "en-IN"},
-    "in_neerja": {"voice": "Kore", "language_code": "en-IN"},
-    "us_ava": {"voice": "Puck", "language_code": "en-US"},
-    # Legacy saved voice keys
-    "Charon": {"voice": "Charon", "language_code": "en-GB"},
-    "Fenrir": {"voice": "Fenrir", "language_code": "en-US"},
-    "Kore": {"voice": "Kore", "language_code": "en-IN"},
-    "Puck": {"voice": "Puck", "language_code": "en-US"},
+DEFAULT_TTS_VOICE = "male"
+SARVAM_TTS_URL = "https://api.sarvam.ai/text-to-speech"
+SARVAM_TTS_MODEL = os.getenv("SARVAM_TTS_MODEL", "bulbul:v3")
+MALE_VOICE_ALIASES = {"male", "jarvis", "us_andrew", "in_prabhat", "Charon", "Fenrir"}
+FEMALE_VOICE_ALIASES = {"female", "in_neerja", "us_ava", "Kore", "Puck"}
+SARVAM_SPEAKERS = {
+    "male": "shubh",
+    "female": "ritu",
+}
+GEMINI_FALLBACK_VOICES = {
+    "male": {"voice": "Charon", "language_code": "en-IN"},
+    "female": {"voice": "Kore", "language_code": "en-IN"},
 }
 logger = logging.getLogger("behavioredge.coach")
 
@@ -122,6 +127,22 @@ logger = logging.getLogger("behavioredge.coach")
 class VoiceTurnOutput(BaseModel):
     transcript: str
     reply: str
+
+
+def _normalize_gender(voice_name: str) -> str:
+    if voice_name in FEMALE_VOICE_ALIASES:
+        return "female"
+    if voice_name in MALE_VOICE_ALIASES:
+        return "male"
+    return DEFAULT_TTS_VOICE
+
+
+def _detect_sarvam_language(text: str) -> str:
+    if re.search(r"[\u0980-\u09FF]", text):
+        return "bn-IN"
+    if re.search(r"[\u0900-\u097F]", text):
+        return "hi-IN"
+    return "en-IN"
 
 
 def _ensure_playable_audio(raw_bytes: bytes, mime_type: str) -> Tuple[bytes, str]:
@@ -142,17 +163,60 @@ def _ensure_playable_audio(raw_bytes: bytes, mime_type: str) -> Tuple[bytes, str
     return raw_bytes, clean_mime
 
 
+def _synthesize_with_sarvam_tts(text: str, gender: str) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """Synthesize natural Male/Female speech across English, Hindi, and Bengali via Sarvam AI."""
+    sarvam_key = os.getenv("SARVAM_API_KEY")
+    if not sarvam_key:
+        return None, None, None
+
+    payload = {
+        "text": text[:2500],
+        "target_language_code": _detect_sarvam_language(text),
+        "model": SARVAM_TTS_MODEL,
+        "speaker": SARVAM_SPEAKERS.get(gender, SARVAM_SPEAKERS[DEFAULT_TTS_VOICE]),
+    }
+    try:
+        res = httpx.post(
+            SARVAM_TTS_URL,
+            headers={
+                "api-subscription-key": sarvam_key,
+                "Content-Type": "application/json",
+            },
+            json=payload,
+            timeout=10.0,
+        )
+        if res.status_code == 200:
+            audios = res.json().get("audios") or []
+            audio_b64 = audios[0] if audios else None
+            if audio_b64:
+                head = base64.b64decode(audio_b64[:16]) if len(audio_b64) >= 16 else b""
+                mime = "audio/wav" if head.startswith(b"RIFF") else "audio/mpeg"
+                return audio_b64, mime, "sarvam-tts"
+        logger.warning("Sarvam TTS failed (%s); falling back to Gemini TTS.", res.status_code)
+    except Exception as exc:
+        logger.warning("Sarvam TTS error (%s); falling back to Gemini TTS.", exc)
+    return None, None, None
+
+
 def synthesize_voice_audio(
     text: str,
     voice_name: str = DEFAULT_TTS_VOICE,
 ) -> Tuple[Optional[str], Optional[str], Optional[str]]:
-    """Generate neural speech using Gemini TTS models with locked voice and accent."""
+    """Generate neural speech using Sarvam AI first, with Gemini TTS fallback."""
     clean_text = (text or "").strip()
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not clean_text or not api_key:
+    if not clean_text:
         return None, None, None
 
-    preset = VOICE_PRESETS.get(voice_name, VOICE_PRESETS[DEFAULT_TTS_VOICE])
+    gender = _normalize_gender(voice_name)
+    b64, mime, src = _synthesize_with_sarvam_tts(clean_text, gender)
+    if b64:
+        return b64, mime, src
+
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        return None, None, None
+
+    preset = GEMINI_FALLBACK_VOICES[gender]
     client = genai.Client(api_key=api_key)
 
     for model_name in TTS_MODELS:

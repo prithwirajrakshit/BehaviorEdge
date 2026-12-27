@@ -5,22 +5,24 @@ export const PREFERRED_AUDIO_MIME_TYPES = [
   'audio/ogg;codecs=opus',
 ]
 
-export const DEFAULT_COACH_VOICE = 'jarvis'
+export const DEFAULT_COACH_VOICE = 'male'
 
 export const JARVIS_VOICES = [
-  { id: 'jarvis', label: 'Jarvis · British' },
-  { id: 'in_prabhat', label: 'Charon · Indian Male' },
-  { id: 'in_neerja', label: 'Kore · Indian Female' },
-  { id: 'us_andrew', label: 'Fenrir · Natural US' },
-  { id: 'us_ava', label: 'Puck · Sharp US' },
+  { id: 'male', label: 'Voice · Male' },
+  { id: 'female', label: 'Voice · Female' },
 ]
 
 export function normalizeSavedVoice(saved) {
   const legacyMap = {
-    Charon: 'jarvis',
-    Fenrir: 'us_andrew',
-    Kore: 'in_neerja',
-    Puck: 'us_ava',
+    jarvis: 'male',
+    us_andrew: 'male',
+    in_prabhat: 'male',
+    Charon: 'male',
+    Fenrir: 'male',
+    in_neerja: 'female',
+    us_ava: 'female',
+    Kore: 'female',
+    Puck: 'female',
   }
   const mapped = legacyMap[saved] || saved
   return JARVIS_VOICES.some((v) => v.id === mapped) ? mapped : DEFAULT_COACH_VOICE

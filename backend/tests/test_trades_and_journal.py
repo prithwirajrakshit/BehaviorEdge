@@ -1,3 +1,4 @@
+import base64
 import os
 import tempfile
 import unittest
@@ -557,10 +558,28 @@ class TestTradesAndJournal(unittest.TestCase):
         self.assertEqual(len(history), 4)
         self.assertEqual(history[0]["content"], "I feel frustrated after that loss on gold.")
 
-    def test_tts_falls_back_across_gemini_models_with_same_accent(self):
+    def test_tts_prefers_sarvam_and_selects_language_and_gender(self):
         from types import SimpleNamespace
         from routers.coach import synthesize_voice_audio
 
+        wav_b64 = base64.b64encode(b"RIFF....WAVEfmt ").decode("ascii")
+        fake_http = MagicMock(status_code=200)
+        fake_http.json.return_value = {"audios": [wav_b64]}
+
+        with patch.dict(os.environ, {"SARVAM_API_KEY": "sarvam-test-key"}), \
+             patch("routers.coach.httpx.post", return_value=fake_http) as mock_post:
+            b64, mime, src = synthesize_voice_audio("आपकी मदद के लिए तैयार हूँ", "female")
+            self.assertEqual((b64, mime, src), (wav_b64, "audio/wav", "sarvam-tts"))
+            sent_payload = mock_post.call_args.kwargs["json"]
+            self.assertEqual(sent_payload["target_language_code"], "hi-IN")
+            self.assertEqual(sent_payload["speaker"], "ritu")
+
+            synthesize_voice_audio("আমি সাহায্য করতে পারি", "male")
+            bn_payload = mock_post.call_args.kwargs["json"]
+            self.assertEqual(bn_payload["target_language_code"], "bn-IN")
+            self.assertEqual(bn_payload["speaker"], "shubh")
+
+        # Fallback to Gemini TTS if Sarvam AI fails
         ok_resp = SimpleNamespace(
             candidates=[
                 SimpleNamespace(
@@ -572,16 +591,17 @@ class TestTradesAndJournal(unittest.TestCase):
         )
         fake_client = MagicMock()
         fake_client.models.generate_content.side_effect = [RuntimeError("503 busy"), ok_resp]
+        bad_http = MagicMock(status_code=403)
 
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), \
+        with patch.dict(os.environ, {"SARVAM_API_KEY": "sarvam-test-key", "GEMINI_API_KEY": "test-key"}), \
+             patch("routers.coach.httpx.post", return_value=bad_http), \
              patch("routers.coach.genai.Client", return_value=fake_client):
-            b64, mime, src = synthesize_voice_audio("Stay calm", "in_prabhat")
+            b64, mime, src = synthesize_voice_audio("Stay calm", "female")
             self.assertEqual((mime, src), ("audio/wav", "gemini-tts"))
             self.assertIsNotNone(b64)
-            self.assertEqual(fake_client.models.generate_content.call_count, 2)
             second_call_cfg = fake_client.models.generate_content.call_args_list[1].kwargs["config"]
             self.assertEqual(second_call_cfg.speech_config.language_code, "en-IN")
-            self.assertEqual(second_call_cfg.speech_config.voice_config.prebuilt_voice_config.voice_name, "Charon")
+            self.assertEqual(second_call_cfg.speech_config.voice_config.prebuilt_voice_config.voice_name, "Kore")
 
     def test_pcm_audio_is_wrapped_with_wav_header(self):
         from routers.coach import _ensure_playable_audio
