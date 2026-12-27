@@ -508,7 +508,7 @@ class TestTradesAndJournal(unittest.TestCase):
 
     @patch(
         "routers.coach.synthesize_voice_audio",
-        return_value=("UklGRg==", "audio/wav"),
+        return_value=("//MkZA==", "audio/mpeg", "edge-tts"),
     )
     @patch(
         "routers.coach.get_gemini_voice_response",
@@ -521,7 +521,7 @@ class TestTradesAndJournal(unittest.TestCase):
         res = self.client.post(
             "/coach/voice",
             headers=self.headers,
-            data={"voice_name": "Fenrir", "voice_enabled": "true"},
+            data={"voice_name": "in_prabhat", "voice_enabled": "true"},
             files={"audio": ("voice.webm", b"webm-audio-bytes", "audio/webm;codecs=opus")},
         )
         self.assertEqual(res.status_code, 200)
@@ -530,13 +530,14 @@ class TestTradesAndJournal(unittest.TestCase):
         self.assertEqual(body["user_message"]["content"], "I feel frustrated after that loss on gold.")
         self.assertEqual(body["assistant_message"]["role"], "assistant")
         self.assertIn("Step back", body["assistant_message"]["content"])
-        self.assertEqual(body["audio_base64"], "UklGRg==")
-        self.assertEqual(body["audio_mime_type"], "audio/wav")
+        self.assertEqual(body["audio_base64"], "//MkZA==")
+        self.assertEqual(body["audio_mime_type"], "audio/mpeg")
+        self.assertEqual(body["audio_source"], "edge-tts")
         mock_voice.assert_called_once()
         self.assertEqual(mock_voice.call_args.args[2], "audio/webm")
         mock_tts.assert_called_once_with(
             "Step back for ten minutes and follow your daily loss rule.",
-            "Fenrir",
+            "in_prabhat",
         )
 
         # When voice_enabled is false, TTS is skipped while chat still persists
@@ -544,16 +545,25 @@ class TestTradesAndJournal(unittest.TestCase):
             muted = self.client.post(
                 "/coach/voice",
                 headers=self.headers,
-                data={"voice_name": "Charon", "voice_enabled": "false"},
+                data={"voice_name": "jarvis", "voice_enabled": "false"},
                 files={"audio": ("voice.webm", b"webm-audio-bytes", "audio/webm")},
             )
             self.assertEqual(muted.status_code, 200)
             self.assertIsNone(muted.json()["audio_base64"])
+            self.assertIsNone(muted.json()["audio_source"])
             skipped_tts.assert_not_called()
 
         history = self.client.get("/coach/history", headers=self.headers).json()
         self.assertEqual(len(history), 4)
         self.assertEqual(history[0]["content"], "I feel frustrated after that loss on gold.")
+
+    def test_tts_falls_back_from_edge_to_gemini(self):
+        from routers.coach import synthesize_voice_audio
+        with patch("routers.coach._synthesize_with_edge_tts", return_value=(None, None, None)), \
+             patch("routers.coach._synthesize_with_gemini_tts", return_value=("UklGRg==", "audio/wav", "gemini-tts")) as gem_tts:
+            b64, mime, src = synthesize_voice_audio("Stay calm", "jarvis")
+            self.assertEqual((b64, mime, src), ("UklGRg==", "audio/wav", "gemini-tts"))
+            gem_tts.assert_called_once_with("Stay calm", "Charon")
 
     def test_pcm_audio_is_wrapped_with_wav_header(self):
         from routers.coach import _ensure_playable_audio

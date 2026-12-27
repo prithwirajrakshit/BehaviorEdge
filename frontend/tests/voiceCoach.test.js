@@ -5,6 +5,7 @@ import {
   decodeBase64Audio,
   formatRecordingTime,
   getAudioFileExtension,
+  normalizeSavedVoice,
   pickPreferredVoice,
 } from '../src/hooks/voiceHelpers.js'
 
@@ -41,4 +42,10 @@ test('decodeBase64Audio decodes WAV header bytes cleanly', () => {
   assert.equal(bytes?.length, 4)
   assert.equal(String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]), 'RIFF')
   assert.equal(decodeBase64Audio(''), null)
+})
+
+test('normalizeSavedVoice migrates legacy voice ids and invalid entries', () => {
+  assert.equal(normalizeSavedVoice('Charon'), 'jarvis')
+  assert.equal(normalizeSavedVoice('in_prabhat'), 'in_prabhat')
+  assert.equal(normalizeSavedVoice('unknown_voice'), 'jarvis')
 })

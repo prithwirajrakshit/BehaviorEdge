@@ -5,14 +5,26 @@ export const PREFERRED_AUDIO_MIME_TYPES = [
   'audio/ogg;codecs=opus',
 ]
 
-export const DEFAULT_COACH_VOICE = 'Charon'
+export const DEFAULT_COACH_VOICE = 'jarvis'
 
 export const JARVIS_VOICES = [
-  { id: 'Charon', label: 'Charon · Deep Calm' },
-  { id: 'Fenrir', label: 'Fenrir · Direct' },
-  { id: 'Kore', label: 'Kore · Crisp' },
-  { id: 'Puck', label: 'Puck · Sharp' },
+  { id: 'jarvis', label: 'Jarvis · British (Ryan)' },
+  { id: 'us_andrew', label: 'Andrew · Natural US' },
+  { id: 'in_prabhat', label: 'Prabhat · Indian Male' },
+  { id: 'in_neerja', label: 'Neerja · Indian Female' },
+  { id: 'us_ava', label: 'Ava · Natural US' },
 ]
+
+export function normalizeSavedVoice(saved) {
+  const legacyMap = {
+    Charon: 'jarvis',
+    Fenrir: 'us_andrew',
+    Kore: 'in_neerja',
+    Puck: 'us_ava',
+  }
+  const mapped = legacyMap[saved] || saved
+  return JARVIS_VOICES.some((v) => v.id === mapped) ? mapped : DEFAULT_COACH_VOICE
+}
 
 /** Decode base64 audio payload into bytes for Blob URL playback. */
 export function decodeBase64Audio(base64) {

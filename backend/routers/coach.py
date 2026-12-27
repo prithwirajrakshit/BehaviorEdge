@@ -12,6 +12,7 @@ from google.genai import types
 from dotenv import load_dotenv
 import base64
 import datetime
+import edge_tts
 import io
 import json
 import logging
@@ -95,8 +96,19 @@ ALLOWED_AUDIO_MIME_TYPES = {
     "audio/aac",
 }
 TTS_MODEL = os.getenv("GEMINI_TTS_MODEL", "gemini-3.8-flash-lite-tts")
-DEFAULT_TTS_VOICE = "Charon"
-ALLOWED_TTS_VOICES = {"Charon", "Fenrir", "Kore", "Puck"}
+DEFAULT_TTS_VOICE = "jarvis"
+VOICE_PRESETS = {
+    "jarvis": {"edge": "en-GB-RyanNeural", "gemini": "Charon"},
+    "us_andrew": {"edge": "en-US-AndrewMultilingualNeural", "gemini": "Fenrir"},
+    "in_prabhat": {"edge": "en-IN-PrabhatNeural", "gemini": "Charon"},
+    "in_neerja": {"edge": "en-IN-NeerjaNeural", "gemini": "Kore"},
+    "us_ava": {"edge": "en-US-AvaMultilingualNeural", "gemini": "Puck"},
+    # Legacy saved voice keys
+    "Charon": {"edge": "en-GB-RyanNeural", "gemini": "Charon"},
+    "Fenrir": {"edge": "en-US-AndrewMultilingualNeural", "gemini": "Fenrir"},
+    "Kore": {"edge": "en-IN-NeerjaNeural", "gemini": "Kore"},
+    "Puck": {"edge": "en-US-AvaMultilingualNeural", "gemini": "Puck"},
+}
 logger = logging.getLogger("behavioredge.coach")
 
 
@@ -123,24 +135,34 @@ def _ensure_playable_audio(raw_bytes: bytes, mime_type: str) -> Tuple[bytes, str
     return raw_bytes, clean_mime
 
 
-def synthesize_voice_audio(text: str, voice_name: str = DEFAULT_TTS_VOICE) -> Tuple[Optional[str], Optional[str]]:
-    """Generate neural speech audio via Gemini TTS; returns (None, None) on error for browser fallback."""
-    clean_text = (text or "").strip()
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not clean_text or not api_key:
-        return None, None
+def _synthesize_with_edge_tts(text: str, edge_voice: str) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """Synthesize fast, realistic neural MP3 speech via edge-tts."""
+    try:
+        comm = edge_tts.Communicate(text, edge_voice)
+        audio_bytes = b"".join(chunk["data"] for chunk in comm.stream_sync() if chunk.get("type") == "audio")
+        if audio_bytes:
+            return base64.b64encode(audio_bytes).decode("ascii"), "audio/mpeg", "edge-tts"
+    except Exception as exc:
+        logger.warning("edge-tts failed (%s); trying Gemini TTS fallback.", exc)
+    return None, None, None
 
-    selected_voice = voice_name if voice_name in ALLOWED_TTS_VOICES else DEFAULT_TTS_VOICE
+
+def _synthesize_with_gemini_tts(text: str, gemini_voice: str) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """Fallback neural speech generation using Gemini TTS."""
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        return None, None, None
+
     try:
         client = genai.Client(api_key=api_key)
         response = client.models.generate_content(
             model=TTS_MODEL,
-            contents=clean_text,
+            contents=text,
             config=types.GenerateContentConfig(
                 response_modalities=["AUDIO"],
                 speech_config=types.SpeechConfig(
                     voice_config=types.VoiceConfig(
-                        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=selected_voice)
+                        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=gemini_voice)
                     )
                 ),
             ),
@@ -152,10 +174,26 @@ def synthesize_voice_audio(text: str, voice_name: str = DEFAULT_TTS_VOICE) -> Tu
             inline = getattr(part, "inline_data", None)
             if inline and getattr(inline, "data", None):
                 audio_bytes, out_mime = _ensure_playable_audio(inline.data, getattr(inline, "mime_type", "audio/wav"))
-                return base64.b64encode(audio_bytes).decode("ascii"), out_mime
+                return base64.b64encode(audio_bytes).decode("ascii"), out_mime, "gemini-tts"
     except Exception as exc:
-        logger.warning("Gemini TTS failed; client will fall back to browser speech: %s", exc)
-    return None, None
+        logger.warning("Gemini TTS fallback failed; client will use browser speech: %s", exc)
+    return None, None, None
+
+
+def synthesize_voice_audio(
+    text: str,
+    voice_name: str = DEFAULT_TTS_VOICE,
+) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """Generate realistic neural voice audio (edge-tts primary, Gemini TTS fallback)."""
+    clean_text = (text or "").strip()
+    if not clean_text:
+        return None, None, None
+
+    preset = VOICE_PRESETS.get(voice_name, VOICE_PRESETS[DEFAULT_TTS_VOICE])
+    b64, mime, source = _synthesize_with_edge_tts(clean_text, preset["edge"])
+    if b64:
+        return b64, mime, source
+    return _synthesize_with_gemini_tts(clean_text, preset["gemini"])
 
 
 def _load_coach_context(db: Session, user_id: int):
@@ -368,12 +406,15 @@ def voice_chat(
     db.refresh(user_msg)
     db.refresh(ai_msg)
 
-    audio_base64, audio_mime_type = synthesize_voice_audio(reply, voice_name) if voice_enabled else (None, None)
+    audio_base64, audio_mime_type, audio_source = (
+        synthesize_voice_audio(reply, voice_name) if voice_enabled else (None, None, None)
+    )
     return VoiceCoachResponse(
         user_message=user_msg,
         assistant_message=ai_msg,
         audio_base64=audio_base64,
         audio_mime_type=audio_mime_type,
+        audio_source=audio_source,
     )
 
 @router.get("/history", response_model=List[ChatMessageOut])

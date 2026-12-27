@@ -24,10 +24,12 @@ export default function AICoach() {
     recordingSeconds,
     audioLevel,
     isSpeaking,
+    speakingLabel,
     voiceReplyEnabled,
     voiceName,
     micError,
     setMicError,
+    unlockAudio,
     startRecording,
     stopRecording,
     cancelRecording,
@@ -56,6 +58,7 @@ export default function AICoach() {
 
   const sendVoiceTurn = async () => {
     if (loading) return
+    unlockAudio()
     const audioBlob = await stopRecording()
     if (!audioBlob || audioBlob.size < 100) {
       setMicError('Recording was too short. Hold a brief pause before tapping send.')
@@ -80,13 +83,18 @@ export default function AICoach() {
         assistant_message: assistantMsg,
         audio_base64: audioBase64,
         audio_mime_type: audioMimeType,
+        audio_source: audioSource,
       } = res.data
       setMessages((prev) => [
         ...prev.filter((m) => m.id !== tempId),
         userMsg,
         assistantMsg,
       ])
-      speakReply(assistantMsg.content, { base64: audioBase64, mimeType: audioMimeType })
+      speakReply(assistantMsg.content, {
+        base64: audioBase64,
+        mimeType: audioMimeType,
+        source: audioSource,
+      })
     } catch (err) {
       setMessages((prev) => prev.filter((m) => m.id !== tempId))
       const detail = err?.response?.data?.detail || 'Voice coaching request failed. Check your connection or API key.'
@@ -260,7 +268,7 @@ export default function AICoach() {
               ))}
             </div>
             <span style={{ fontFamily: 'JetBrains Mono', fontSize: '0.7rem', color: 'var(--accent-light)' }}>
-              BehaviorEdge AI speaking…
+              {speakingLabel || 'BehaviorEdge AI speaking…'}
             </span>
           </div>
           <button onClick={stopSpeaking} style={{
