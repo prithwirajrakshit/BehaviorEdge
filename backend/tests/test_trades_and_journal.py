@@ -657,6 +657,26 @@ class TestTradesAndJournal(unittest.TestCase):
         )
         self.assertIn(no_auth.status_code, (401, 403))
 
+    def test_gzip_compression_and_calendar_dedup(self):
+        res = self.client.get("/openapi.json", headers={"Accept-Encoding": "gzip"})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.headers.get("content-encoding"), "gzip")
+
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        today_iso = f"{datetime.utcnow().strftime('%Y-%m-%d')}T08:30:00-05:00"
+        mock_resp.json.return_value = [
+            {"title": "NFP", "country": "USD", "date": today_iso, "impact": "High", "forecast": "180K"},
+            {"title": "NFP", "country": "USD", "date": today_iso, "impact": "High", "forecast": "190K"},
+        ]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            temp_cache = os.path.join(tmpdir, "cache.json")
+            with patch("routers.journal_elements.CACHE_FILE", temp_cache), \
+                 patch("routers.journal_elements.requests.get", return_value=mock_resp):
+                events = self.client.get("/api/journal/market_events", headers=self.headers).json()
+                self.assertEqual(len(events), 1)
+                self.assertEqual(events[0]["forecast"], "190K")
+
 
 if __name__ == "__main__":
     unittest.main()

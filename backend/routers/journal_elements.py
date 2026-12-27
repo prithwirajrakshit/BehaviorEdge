@@ -212,6 +212,12 @@ def sync_forex_calendar(db: Session, user_id: int):
         if response.status_code == 200:
             events_data = response.json()
             feed_dates = set()
+            existing_by_key = {
+                (ev.date, ev.title): ev
+                for ev in db.query(JournalMarketEvent).filter(
+                    JournalMarketEvent.user_id == user_id
+                ).all()
+            }
             for item in events_data:
                 date_iso = item.get("date", "")
                 if not date_iso:
@@ -236,12 +242,8 @@ def sync_forex_calendar(db: Session, user_id: int):
                 forecast = item.get("forecast", "")
                 previous = item.get("previous", "")
                 
-                # Check duplicate
-                duplicate = db.query(JournalMarketEvent).filter(
-                    JournalMarketEvent.user_id == user_id,
-                    JournalMarketEvent.date == date_str,
-                    JournalMarketEvent.title == title
-                ).first()
+                key = (date_str, title)
+                duplicate = existing_by_key.get(key)
                 
                 if duplicate:
                     duplicate.time = time_str
@@ -263,6 +265,7 @@ def sync_forex_calendar(db: Session, user_id: int):
                         notes="Auto-Fetched"
                     )
                     db.add(new_event)
+                    existing_by_key[key] = new_event
 
             if feed_dates:
                 db.query(JournalMarketEvent).filter(
@@ -413,9 +416,22 @@ def bulk_rule_checks(data: RuleCheckBulk, user: User = Depends(get_current_user)
                     prev_rule.times_broken = max(0, (prev_rule.times_broken or 0) - 1)
         db.query(JournalRuleCheck).filter(JournalRuleCheck.trade_id == data.trade_id).delete()
 
+    requested_rule_ids = {c.rule_id for c in data.checks}
+    rules_by_id = (
+        {
+            r.id: r
+            for r in db.query(Rule).filter(
+                Rule.user_id == user.id,
+                Rule.id.in_(requested_rule_ids),
+            ).all()
+        }
+        if requested_rule_ids
+        else {}
+    )
+
     for check in data.checks:
-        # Verify rule belongs to user and is active
-        rule = db.query(Rule).filter(Rule.id == check.rule_id, Rule.user_id == user.id).first()
+        # Verify rule belongs to user
+        rule = rules_by_id.get(check.rule_id)
         if not rule:
             continue
 

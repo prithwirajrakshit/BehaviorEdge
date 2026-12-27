@@ -123,6 +123,8 @@ export default function GalleryView({ trades, onEditTrade }) {
                     </div> : <img
       src={trade.screenshot_url}
       alt={`${trade.pair_instrument} setup visual`}
+      loading="lazy"
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => handleImageError(trade.id)}
       className="w-full h-full object-cover group-hover:scale-105 transition-all duration-300"

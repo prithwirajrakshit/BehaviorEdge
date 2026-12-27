@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { lookupEmailByUsername } from '../api/client'
 import { ElegantShape } from '../components/ElegantShape'
 import { useAuth } from '../context/useAuth'
-import logo from '../assets/behavioredge-logo.png'
+import logo from '../assets/behavioredge-logo.webp'
 
 export default function Login({ onLogin }) {
   const {
