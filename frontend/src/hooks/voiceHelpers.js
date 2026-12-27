@@ -5,6 +5,26 @@ export const PREFERRED_AUDIO_MIME_TYPES = [
   'audio/ogg;codecs=opus',
 ]
 
+export const DEFAULT_COACH_VOICE = 'Charon'
+
+export const JARVIS_VOICES = [
+  { id: 'Charon', label: 'Charon · Deep Calm' },
+  { id: 'Fenrir', label: 'Fenrir · Direct' },
+  { id: 'Kore', label: 'Kore · Crisp' },
+  { id: 'Puck', label: 'Puck · Sharp' },
+]
+
+/** Decode base64 audio payload into bytes for Blob URL playback. */
+export function decodeBase64Audio(base64) {
+  if (!base64 || typeof base64 !== 'string') return null
+  const binary = atob(base64)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i)
+  }
+  return bytes
+}
+
 /** Strip markdown tokens so speech synthesis reads responses naturally. */
 export function cleanTextForSpeech(text) {
   if (!text) return ''

@@ -1,19 +1,23 @@
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 from database import get_db
 from models import ChatMessage, Trade, JournalTrade, Profile, User
 from schemas import ChatMessageCreate, ChatMessageOut, VoiceCoachResponse
 from dependencies import get_current_user
 from scoring import get_emotion_risk
-from typing import List
+from typing import List, Optional, Tuple
 from pydantic import BaseModel
 from google import genai
 from google.genai import types
 from dotenv import load_dotenv
+import base64
 import datetime
+import io
 import json
+import logging
 import os
 import re
+import wave
 
 load_dotenv()
 
@@ -90,11 +94,68 @@ ALLOWED_AUDIO_MIME_TYPES = {
     "audio/x-wav",
     "audio/aac",
 }
+TTS_MODEL = os.getenv("GEMINI_TTS_MODEL", "gemini-3.8-flash-lite-tts")
+DEFAULT_TTS_VOICE = "Charon"
+ALLOWED_TTS_VOICES = {"Charon", "Fenrir", "Kore", "Puck"}
+logger = logging.getLogger("behavioredge.coach")
 
 
 class VoiceTurnOutput(BaseModel):
     transcript: str
     reply: str
+
+
+def _ensure_playable_audio(raw_bytes: bytes, mime_type: str) -> Tuple[bytes, str]:
+    """Wrap raw PCM audio in a standard WAV container when needed so browsers play it cleanly."""
+    clean_mime = (mime_type or "audio/wav").split(";")[0].strip().lower()
+    if "pcm" in (mime_type or "").lower() or "l16" in (mime_type or "").lower():
+        if not raw_bytes.startswith(b"RIFF"):
+            rate_match = re.search(r"rate=(\d+)", mime_type or "", re.IGNORECASE)
+            sample_rate = int(rate_match.group(1)) if rate_match else 24000
+            buf = io.BytesIO()
+            with wave.open(buf, "wb") as wav_file:
+                wav_file.setnchannels(1)
+                wav_file.setsampwidth(2)
+                wav_file.setframerate(sample_rate)
+                wav_file.writeframes(raw_bytes)
+            return buf.getvalue(), "audio/wav"
+        return raw_bytes, "audio/wav"
+    return raw_bytes, clean_mime
+
+
+def synthesize_voice_audio(text: str, voice_name: str = DEFAULT_TTS_VOICE) -> Tuple[Optional[str], Optional[str]]:
+    """Generate neural speech audio via Gemini TTS; returns (None, None) on error for browser fallback."""
+    clean_text = (text or "").strip()
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not clean_text or not api_key:
+        return None, None
+
+    selected_voice = voice_name if voice_name in ALLOWED_TTS_VOICES else DEFAULT_TTS_VOICE
+    try:
+        client = genai.Client(api_key=api_key)
+        response = client.models.generate_content(
+            model=TTS_MODEL,
+            contents=clean_text,
+            config=types.GenerateContentConfig(
+                response_modalities=["AUDIO"],
+                speech_config=types.SpeechConfig(
+                    voice_config=types.VoiceConfig(
+                        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=selected_voice)
+                    )
+                ),
+            ),
+        )
+        candidates = getattr(response, "candidates", None) or []
+        content = getattr(candidates[0], "content", None) if candidates else None
+        parts = getattr(content, "parts", None) or []
+        for part in parts:
+            inline = getattr(part, "inline_data", None)
+            if inline and getattr(inline, "data", None):
+                audio_bytes, out_mime = _ensure_playable_audio(inline.data, getattr(inline, "mime_type", "audio/wav"))
+                return base64.b64encode(audio_bytes).decode("ascii"), out_mime
+    except Exception as exc:
+        logger.warning("Gemini TTS failed; client will fall back to browser speech: %s", exc)
+    return None, None
 
 
 def _load_coach_context(db: Session, user_id: int):
@@ -272,6 +333,8 @@ def chat(data: ChatMessageCreate, user: User = Depends(get_current_user), db: Se
 @router.post("/voice", response_model=VoiceCoachResponse)
 def voice_chat(
     audio: UploadFile = File(...),
+    voice_name: str = Form(DEFAULT_TTS_VOICE),
+    voice_enabled: bool = Form(True),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -304,7 +367,14 @@ def voice_chat(
     db.commit()
     db.refresh(user_msg)
     db.refresh(ai_msg)
-    return VoiceCoachResponse(user_message=user_msg, assistant_message=ai_msg)
+
+    audio_base64, audio_mime_type = synthesize_voice_audio(reply, voice_name) if voice_enabled else (None, None)
+    return VoiceCoachResponse(
+        user_message=user_msg,
+        assistant_message=ai_msg,
+        audio_base64=audio_base64,
+        audio_mime_type=audio_mime_type,
+    )
 
 @router.get("/history", response_model=List[ChatMessageOut])
 def get_history(user: User = Depends(get_current_user), db: Session = Depends(get_db)):

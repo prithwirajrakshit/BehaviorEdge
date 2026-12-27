@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { sendMessage, sendVoiceMessage, getChatHistory, clearChatHistory } from '../api/client'
 import { Send, Trash2, Brain, Mic, Square, Volume2, VolumeX, X } from 'lucide-react'
 import { useVoiceCoach } from '../hooks/useVoiceCoach'
-import { formatRecordingTime, getAudioFileExtension } from '../hooks/voiceHelpers'
+import { JARVIS_VOICES, formatRecordingTime, getAudioFileExtension } from '../hooks/voiceHelpers'
 
 const QUICK_PROMPTS = [
   "What patterns do you see in my trades?",
@@ -25,6 +25,7 @@ export default function AICoach() {
     audioLevel,
     isSpeaking,
     voiceReplyEnabled,
+    voiceName,
     micError,
     setMicError,
     startRecording,
@@ -33,6 +34,7 @@ export default function AICoach() {
     speakReply,
     stopSpeaking,
     toggleVoiceReply,
+    selectVoice,
   } = useVoiceCoach()
 
   useEffect(() => { getChatHistory().then(r => setMessages(r.data)) }, [])
@@ -70,14 +72,21 @@ export default function AICoach() {
       const ext = getAudioFileExtension(audioBlob.type)
       const formData = new FormData()
       formData.append('audio', audioBlob, `voice.${ext}`)
+      formData.append('voice_name', voiceName)
+      formData.append('voice_enabled', String(voiceReplyEnabled))
       const res = await sendVoiceMessage(formData)
-      const { user_message: userMsg, assistant_message: assistantMsg } = res.data
+      const {
+        user_message: userMsg,
+        assistant_message: assistantMsg,
+        audio_base64: audioBase64,
+        audio_mime_type: audioMimeType,
+      } = res.data
       setMessages((prev) => [
         ...prev.filter((m) => m.id !== tempId),
         userMsg,
         assistantMsg,
       ])
-      speakReply(assistantMsg.content)
+      speakReply(assistantMsg.content, { base64: audioBase64, mimeType: audioMimeType })
     } catch (err) {
       setMessages((prev) => prev.filter((m) => m.id !== tempId))
       const detail = err?.response?.data?.detail || 'Voice coaching request failed. Check your connection or API key.'
@@ -104,7 +113,29 @@ export default function AICoach() {
             AI Behavioral Coach
           </h2>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {voiceReplyEnabled && (
+            <select
+              aria-label="Coach voice persona"
+              value={voiceName}
+              onChange={(e) => selectVoice(e.target.value)}
+              style={{
+                padding: '7px 10px', borderRadius: 8,
+                background: 'var(--bg-card)',
+                border: '1px solid var(--border)',
+                color: 'var(--text-secondary)',
+                fontFamily: 'JetBrains Mono', fontSize: '0.7rem',
+                cursor: 'pointer', outline: 'none',
+              }}
+            >
+              {JARVIS_VOICES.map((v) => (
+                <option key={v.id} value={v.id} style={{ background: '#0e0b18', color: '#f0ecff' }}>
+                  {v.label}
+                </option>
+              ))}
+            </select>
+          )}
+
           <button
             onClick={toggleVoiceReply}
             title={voiceReplyEnabled ? 'Mute spoken replies' : 'Enable spoken replies'}

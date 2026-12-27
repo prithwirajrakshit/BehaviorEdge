@@ -507,16 +507,21 @@ class TestTradesAndJournal(unittest.TestCase):
                 self.assertEqual(mock_get.call_count, 1)
 
     @patch(
+        "routers.coach.synthesize_voice_audio",
+        return_value=("UklGRg==", "audio/wav"),
+    )
+    @patch(
         "routers.coach.get_gemini_voice_response",
         return_value={
             "transcript": "I feel frustrated after that loss on gold.",
             "reply": "Step back for ten minutes and follow your daily loss rule.",
         },
     )
-    def test_voice_coach_saves_transcript_and_reply(self, mock_voice):
+    def test_voice_coach_saves_transcript_and_reply(self, mock_voice, mock_tts):
         res = self.client.post(
             "/coach/voice",
             headers=self.headers,
+            data={"voice_name": "Fenrir", "voice_enabled": "true"},
             files={"audio": ("voice.webm", b"webm-audio-bytes", "audio/webm;codecs=opus")},
         )
         self.assertEqual(res.status_code, 200)
@@ -525,12 +530,37 @@ class TestTradesAndJournal(unittest.TestCase):
         self.assertEqual(body["user_message"]["content"], "I feel frustrated after that loss on gold.")
         self.assertEqual(body["assistant_message"]["role"], "assistant")
         self.assertIn("Step back", body["assistant_message"]["content"])
+        self.assertEqual(body["audio_base64"], "UklGRg==")
+        self.assertEqual(body["audio_mime_type"], "audio/wav")
         mock_voice.assert_called_once()
         self.assertEqual(mock_voice.call_args.args[2], "audio/webm")
+        mock_tts.assert_called_once_with(
+            "Step back for ten minutes and follow your daily loss rule.",
+            "Fenrir",
+        )
+
+        # When voice_enabled is false, TTS is skipped while chat still persists
+        with patch("routers.coach.synthesize_voice_audio") as skipped_tts:
+            muted = self.client.post(
+                "/coach/voice",
+                headers=self.headers,
+                data={"voice_name": "Charon", "voice_enabled": "false"},
+                files={"audio": ("voice.webm", b"webm-audio-bytes", "audio/webm")},
+            )
+            self.assertEqual(muted.status_code, 200)
+            self.assertIsNone(muted.json()["audio_base64"])
+            skipped_tts.assert_not_called()
 
         history = self.client.get("/coach/history", headers=self.headers).json()
-        self.assertEqual(len(history), 2)
+        self.assertEqual(len(history), 4)
         self.assertEqual(history[0]["content"], "I feel frustrated after that loss on gold.")
+
+    def test_pcm_audio_is_wrapped_with_wav_header(self):
+        from routers.coach import _ensure_playable_audio
+        wav_bytes, mime = _ensure_playable_audio(b"\x00\x01\x02\x03", "audio/L16;codec=pcm;rate=24000")
+        self.assertEqual(mime, "audio/wav")
+        self.assertTrue(wav_bytes.startswith(b"RIFF"))
+        self.assertIn(b"WAVE", wav_bytes[:16])
 
     def test_voice_coach_validates_audio_and_transcript(self):
         # Unsupported MIME type

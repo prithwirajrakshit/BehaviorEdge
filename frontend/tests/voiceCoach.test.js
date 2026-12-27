@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   cleanTextForSpeech,
+  decodeBase64Audio,
   formatRecordingTime,
   getAudioFileExtension,
   pickPreferredVoice,
@@ -33,4 +34,11 @@ test('pickPreferredVoice prioritizes natural English voices', () => {
   ]
   assert.equal(pickPreferredVoice(voices)?.name, 'Microsoft Ryan Online (Natural)')
   assert.equal(pickPreferredVoice([]), null)
+})
+
+test('decodeBase64Audio decodes WAV header bytes cleanly', () => {
+  const bytes = decodeBase64Audio('UklGRg==')
+  assert.equal(bytes?.length, 4)
+  assert.equal(String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]), 'RIFF')
+  assert.equal(decodeBase64Audio(''), null)
 })

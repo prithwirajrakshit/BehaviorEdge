@@ -159,6 +159,8 @@ class ChatMessageOut(BaseModel):
 class VoiceCoachResponse(BaseModel):
     user_message: ChatMessageOut
     assistant_message: ChatMessageOut
+    audio_base64: Optional[str] = None
+    audio_mime_type: Optional[str] = None
 
 # ── Rules ─────────────────────────────────
 class RuleCreate(BaseModel):
