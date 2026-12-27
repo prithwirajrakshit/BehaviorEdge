@@ -1,15 +1,24 @@
 import { useState, useEffect, useRef } from 'react'
-import { forgotPassword, verifyOtp, resetPassword, lookupEmailByUsername } from '../api/client'
+import { lookupEmailByUsername } from '../api/client'
 import { ElegantShape } from '../components/ElegantShape'
 import { useAuth } from '../context/useAuth'
 import logo from '../assets/behavioredge-logo.png'
 
 export default function Login({ onLogin }) {
-  const { loginWithPassword, signUp, loginWithGoogle } = useAuth()
+  const {
+    loginWithPassword,
+    signUp,
+    loginWithGoogle,
+    isPasswordRecovery,
+    requestPasswordReset,
+    updatePassword,
+    clearPasswordRecovery,
+  } = useAuth()
 
   // ── View state machine ────────────────────────
-  // 'login' | 'signup' | 'forgot' | 'verify-otp' | 'reset-password' | 'success'
-  const [view, setView] = useState('login')
+  // 'login' | 'signup' | 'forgot' | 'check-email' | 'reset-password' | 'success'
+  const [view, setView] = useState(() => (isPasswordRecovery ? 'reset-password' : 'login'))
+  const activeView = isPasswordRecovery && view !== 'success' ? 'reset-password' : view
 
   // ── Auth form state ───────────────────────────
   const [form, setForm] = useState({ username: '', email: '', password: '' })
@@ -18,21 +27,19 @@ export default function Login({ onLogin }) {
 
   // ── Forgot-password flow state ────────────────
   const [forgotEmail, setForgotEmail] = useState('')
-  const [otp, setOtp] = useState('')
-  const [resetToken, setResetToken] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-  const [otpCooldown, setOtpCooldown] = useState(0)
+  const [resendCooldown, setResendCooldown] = useState(0)
   const cooldownRef = useRef(null)
 
-  // ── OTP resend cooldown timer ─────────────────
+  // ── Reset-link resend cooldown timer ──────────
   useEffect(() => {
-    if (otpCooldown <= 0) {
+    if (resendCooldown <= 0) {
       clearInterval(cooldownRef.current)
       return
     }
     cooldownRef.current = setInterval(() => {
-      setOtpCooldown((prev) => {
+      setResendCooldown((prev) => {
         if (prev <= 1) {
           clearInterval(cooldownRef.current)
           return 0
@@ -41,36 +48,33 @@ export default function Login({ onLogin }) {
       })
     }, 1000)
     return () => clearInterval(cooldownRef.current)
-  }, [otpCooldown])
+  }, [resendCooldown])
 
   // ── Helpers ───────────────────────────────────
   const handle = (e) => setForm({ ...form, [e.target.name]: e.target.value })
 
   const resetForgotState = () => {
     setForgotEmail('')
-    setOtp('')
-    setResetToken('')
     setNewPassword('')
     setConfirmPassword('')
     setError('')
-    setOtpCooldown(0)
+    setResendCooldown(0)
   }
 
   // ── Success auto-redirect ─────────────────────
   useEffect(() => {
-    if (view !== 'success') return
+    if (activeView !== 'success') return
     const timer = setTimeout(() => {
       setForgotEmail('')
-      setOtp('')
-      setResetToken('')
       setNewPassword('')
       setConfirmPassword('')
       setError('')
-      setOtpCooldown(0)
-      setView('login')
-    }, 2500)
+      setResendCooldown(0)
+      clearPasswordRecovery()
+      onLogin()
+    }, 2000)
     return () => clearTimeout(timer)
-  }, [view])
+  }, [activeView, clearPasswordRecovery, onLogin])
 
   const handleGoogleClick = async () => {
     setError('')
@@ -93,7 +97,7 @@ export default function Login({ onLogin }) {
     setError('')
     setLoading(true)
     try {
-      const isSignup = view === 'signup'
+      const isSignup = activeView === 'signup'
       if (isSignup) {
         if (!form.email || !form.password) {
           setError('Email and password are required for sign up')
@@ -135,39 +139,24 @@ export default function Login({ onLogin }) {
     if (!forgotEmail.trim()) { setError('Please enter your email'); return }
     setLoading(true)
     try {
-      await forgotPassword({ email: forgotEmail.trim() })
-      setOtpCooldown(60)
-      switchView('verify-otp')
+      await requestPasswordReset(forgotEmail.trim())
+      setResendCooldown(60)
+      switchView('check-email')
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to send OTP')
+      setError(err.message || 'Failed to send reset link')
     }
     setLoading(false)
   }
 
-  const handleResendOtp = async () => {
-    if (otpCooldown > 0) return
+  const handleResendResetLink = async () => {
+    if (resendCooldown > 0) return
     setError('')
     setLoading(true)
     try {
-      await forgotPassword({ email: forgotEmail.trim() })
-      setOtpCooldown(60)
-      setOtp('')
+      await requestPasswordReset(forgotEmail.trim())
+      setResendCooldown(60)
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to resend OTP')
-    }
-    setLoading(false)
-  }
-
-  const handleVerifyOtp = async () => {
-    setError('')
-    if (!otp.trim() || otp.trim().length !== 6) { setError('Please enter a valid 6-digit OTP'); return }
-    setLoading(true)
-    try {
-      const res = await verifyOtp({ email: forgotEmail.trim(), otp: otp.trim() })
-      setResetToken(res.data.reset_token)
-      switchView('reset-password')
-    } catch (err) {
-      setError(err.response?.data?.detail || 'OTP verification failed')
+      setError(err.message || 'Failed to resend reset link')
     }
     setLoading(false)
   }
@@ -179,10 +168,10 @@ export default function Login({ onLogin }) {
     if (newPassword !== confirmPassword) { setError('Passwords do not match'); return }
     setLoading(true)
     try {
-      await resetPassword({ reset_token: resetToken, new_password: newPassword })
+      await updatePassword(newPassword)
       switchView('success')
     } catch (err) {
-      setError(err.response?.data?.detail || 'Password reset failed')
+      setError(err.message || 'Password reset failed')
     }
     setLoading(false)
   }
@@ -205,7 +194,7 @@ export default function Login({ onLogin }) {
   }
 
   // ── Determine card title for login/signup tabs ─
-  const showAuthTabs = view === 'login' || view === 'signup'
+  const showAuthTabs = activeView === 'login' || activeView === 'signup'
 
   // ── Render ────────────────────────────────────
   return (
@@ -391,11 +380,11 @@ export default function Login({ onLogin }) {
                     flex: 1, padding: '8px', borderRadius: 999, border: 'none', cursor: 'pointer',
                     fontFamily: 'Inter', fontSize: '0.8rem', fontWeight: 600,
                     transition: 'all 0.2s',
-                    background: (i === 0 && view === 'login') || (i === 1 && view === 'signup')
+                    background: (i === 0 && activeView === 'login') || (i === 1 && activeView === 'signup')
                       ? 'linear-gradient(135deg, #6d28d9, #7c3aed)' : 'transparent',
-                    color: (i === 0 && view === 'login') || (i === 1 && view === 'signup')
+                    color: (i === 0 && activeView === 'login') || (i === 1 && activeView === 'signup')
                       ? 'white' : 'var(--text-secondary)',
-                    boxShadow: (i === 0 && view === 'login') || (i === 1 && view === 'signup')
+                    boxShadow: (i === 0 && activeView === 'login') || (i === 1 && activeView === 'signup')
                       ? '0 2px 12px rgba(124,58,237,0.3)' : 'none',
                   }}>
                     {t}
@@ -412,7 +401,7 @@ export default function Login({ onLogin }) {
                     onKeyDown={e => e.key === 'Enter' && submitAuth()} />
                 </div>
 
-                {view === 'signup' && (
+                {activeView === 'signup' && (
                   <div>
                     <div className="label" style={labelStyle}>Email</div>
                     <input name="email" value={form.email} onChange={handle}
@@ -439,7 +428,7 @@ export default function Login({ onLogin }) {
 
               <button onClick={submitAuth} disabled={loading} className="btn-primary"
                 style={{ width: '100%', marginTop: 20, padding: '14px', fontSize: '0.88rem', borderRadius: 12 }}>
-                {loading ? 'Authenticating...' : view === 'signup' ? 'Create Account →' : 'Sign In →'}
+                {loading ? 'Authenticating...' : activeView === 'signup' ? 'Create Account →' : 'Sign In →'}
               </button>
 
               {/* Divider */}
@@ -470,7 +459,7 @@ export default function Login({ onLogin }) {
               </button>
 
               {/* Forgot Password link — only on login view */}
-              {view === 'login' && (
+              {activeView === 'login' && (
                 <div style={{ textAlign: 'center', marginTop: 16 }}>
                   <button
                     onClick={() => { resetForgotState(); switchView('forgot') }}
@@ -493,14 +482,14 @@ export default function Login({ onLogin }) {
           {/* ═══════════════════════════════════════ */}
           {/* STEP 1 — FORGOT PASSWORD (Enter Email) */}
           {/* ═══════════════════════════════════════ */}
-          {view === 'forgot' && (
+          {activeView === 'forgot' && (
             <>
               {/* Step indicator */}
               <StepIndicator current={1} />
 
               <p style={stepTitleStyle}>Forgot Password</p>
               <p style={stepDescStyle}>
-                Enter the email address linked to your account and we'll send you a verification code.
+                Enter the email address linked to your account and we'll send you a password reset link.
               </p>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -519,7 +508,7 @@ export default function Login({ onLogin }) {
 
               <button onClick={handleForgotSubmit} disabled={loading} className="btn-primary"
                 style={{ width: '100%', marginTop: 20, padding: '14px', fontSize: '0.88rem', borderRadius: 12 }}>
-                {loading ? 'Sending OTP…' : 'Send OTP →'}
+                {loading ? 'Sending Link…' : 'Send Reset Link →'}
               </button>
 
               <div style={{ textAlign: 'center', marginTop: 16 }}>
@@ -531,67 +520,40 @@ export default function Login({ onLogin }) {
           )}
 
           {/* ═══════════════════════════════════════ */}
-          {/* STEP 2 — VERIFY OTP                    */}
+          {/* STEP 2 — CHECK EMAIL FOR RESET LINK     */}
           {/* ═══════════════════════════════════════ */}
-          {view === 'verify-otp' && (
+          {activeView === 'check-email' && (
             <>
               <StepIndicator current={2} />
 
-              <p style={stepTitleStyle}>Verify OTP</p>
+              <p style={stepTitleStyle}>Check Your Email</p>
               <p style={stepDescStyle}>
-                We sent a 6-digit code to <strong style={{ color: 'var(--accent-light)' }}>{forgotEmail}</strong>. Enter it below.
+                We sent a password reset link to <strong style={{ color: 'var(--accent-light)' }}>{forgotEmail}</strong>. Open the link in your inbox (or spam folder) to set a new password.
               </p>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                <div>
-                  <div className="label" style={labelStyle}>Verification Code</div>
-                  <input
-                    value={otp}
-                    onChange={e => {
-                      const val = e.target.value.replace(/\D/g, '').slice(0, 6)
-                      setOtp(val)
-                    }}
-                    className="input-field"
-                    placeholder="000000"
-                    maxLength={6}
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    style={{
-                      textAlign: 'center',
-                      letterSpacing: '0.4em',
-                      fontFamily: "'JetBrains Mono', monospace",
-                      fontSize: '1.4rem',
-                      fontWeight: 600,
-                    }}
-                    onKeyDown={e => e.key === 'Enter' && otp.length === 6 && handleVerifyOtp()}
-                    autoFocus
-                  />
-                </div>
-              </div>
 
               {error && <ErrorBanner message={error} />}
 
-              <button onClick={handleVerifyOtp} disabled={loading || otp.length !== 6} className="btn-primary"
-                style={{ width: '100%', marginTop: 20, padding: '14px', fontSize: '0.88rem', borderRadius: 12 }}>
-                {loading ? 'Verifying…' : 'Verify →'}
-              </button>
-
-              {/* Resend & Back row */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 20 }}>
                 <button onClick={() => switchView('forgot')} style={backLinkStyle}>
-                  ← Back
+                  ← Change Email
                 </button>
                 <button
-                  onClick={handleResendOtp}
-                  disabled={otpCooldown > 0 || loading}
+                  onClick={handleResendResetLink}
+                  disabled={resendCooldown > 0 || loading}
                   style={{
                     ...backLinkStyle,
-                    color: otpCooldown > 0 ? 'var(--text-muted)' : 'var(--accent-light)',
-                    opacity: otpCooldown > 0 ? 0.5 : 1,
-                    cursor: otpCooldown > 0 ? 'not-allowed' : 'pointer',
+                    color: resendCooldown > 0 ? 'var(--text-muted)' : 'var(--accent-light)',
+                    opacity: resendCooldown > 0 ? 0.5 : 1,
+                    cursor: resendCooldown > 0 ? 'not-allowed' : 'pointer',
                   }}
                 >
-                  {otpCooldown > 0 ? `Resend in ${otpCooldown}s` : 'Resend OTP'}
+                  {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend Link'}
+                </button>
+              </div>
+
+              <div style={{ textAlign: 'center', marginTop: 16 }}>
+                <button onClick={() => switchView('login')} style={backLinkStyle}>
+                  ← Back to Login
                 </button>
               </div>
             </>
@@ -600,7 +562,7 @@ export default function Login({ onLogin }) {
           {/* ═══════════════════════════════════════ */}
           {/* STEP 3 — RESET PASSWORD                */}
           {/* ═══════════════════════════════════════ */}
-          {view === 'reset-password' && (
+          {activeView === 'reset-password' && (
             <>
               <StepIndicator current={3} />
 
@@ -641,7 +603,7 @@ export default function Login({ onLogin }) {
           {/* ═══════════════════════════════════════ */}
           {/* STEP 4 — SUCCESS                       */}
           {/* ═══════════════════════════════════════ */}
-          {view === 'success' && (
+          {activeView === 'success' && (
             <div style={{ textAlign: 'center', padding: '20px 0' }}>
               {/* Animated checkmark */}
               <div style={{
@@ -660,7 +622,7 @@ export default function Login({ onLogin }) {
                 Password Reset Successful!
               </p>
               <p style={{ ...stepDescStyle, marginBottom: 0 }}>
-                Your password has been updated. Redirecting to login…
+                Your password has been updated. Signing you in…
               </p>
             </div>
           )}
@@ -688,7 +650,7 @@ export default function Login({ onLogin }) {
 
 /** Compact 3-step progress indicator */
 function StepIndicator({ current }) {
-  const steps = ['Email', 'Verify', 'Reset']
+  const steps = ['Email', 'Link', 'Reset']
   return (
     <div style={{
       display: 'flex', alignItems: 'center', justifyContent: 'center',

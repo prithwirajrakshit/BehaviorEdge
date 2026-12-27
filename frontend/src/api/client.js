@@ -14,10 +14,7 @@ api.interceptors.request.use((config) => {
   return config
 })
 
-// Forgot Password (OTP Flow)
-export const forgotPassword = (data) => api.post('/auth/forgot-password', data)
-export const verifyOtp = (data) => api.post('/auth/verify-otp', data)
-export const resetPassword = (data) => api.post('/auth/reset-password', data)
+// Username lookup for email-based login
 export const lookupEmailByUsername = (username) => api.get(`/auth/email-by-username/${username}`)
 
 // Profile

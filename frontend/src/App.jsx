@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Menu } from 'lucide-react'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
@@ -11,7 +11,7 @@ import Sidebar from './components/Sidebar'
 import { useAuth } from './context/useAuth'
 
 export default function App() {
-  const { user, logout } = useAuth()
+  const { user, logout, isPasswordRecovery } = useAuth()
   const [loggedIn, setLoggedIn] = useState(() => Boolean(localStorage.getItem('token')))
   const [page, setPage] = useState(() => localStorage.getItem('currentPage') || 'dashboard')
   const [journalInitialPage, setJournalInitialPage] = useState(null)
@@ -42,7 +42,7 @@ export default function App() {
     setIsSidebarOpen(false)
   }
 
-  const handleLogin = () => setLoggedIn(true)
+  const handleLogin = useCallback(() => setLoggedIn(true), [])
 
   const handleLogout = async () => {
     try {
@@ -57,7 +57,7 @@ export default function App() {
     setLoggedIn(false)
   }
 
-  if (!loggedIn && !user) return <Login onLogin={handleLogin} />
+  if ((!loggedIn && !user) || isPasswordRecovery) return <Login onLogin={handleLogin} />
 
   const pages = {
     dashboard: <Dashboard onOpenJournal={handleOpenJournal} />,

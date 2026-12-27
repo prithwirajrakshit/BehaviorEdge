@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { AuthContext, supabase } from './useAuth'
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(() => (
+    typeof window !== 'undefined' && window.location.hash.includes('type=recovery')
+  ))
 
   useEffect(() => {
     // Retrieve current session
@@ -17,7 +20,12 @@ export function AuthProvider({ children }) {
     })
 
     // Listen for auth state changes reactive stream
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true)
+      } else if (event === 'SIGNED_OUT') {
+        setIsPasswordRecovery(false)
+      }
       setUser(session?.user ?? null)
       if (session?.access_token) {
         localStorage.setItem('token', session.access_token)
@@ -68,13 +76,44 @@ export function AuthProvider({ children }) {
     return data
   }
 
+  const requestPasswordReset = async (email) => {
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin,
+    })
+    if (error) throw error
+  }
+
+  const updatePassword = async (newPassword) => {
+    const { error } = await supabase.auth.updateUser({ password: newPassword })
+    if (error) throw error
+  }
+
+  const clearPasswordRecovery = useCallback(() => {
+    setIsPasswordRecovery(false)
+    if (typeof window !== 'undefined' && (window.location.hash || window.location.search.includes('code='))) {
+      window.history.replaceState({}, document.title, window.location.pathname)
+    }
+  }, [])
+
   const logout = async () => {
+    setIsPasswordRecovery(false)
     const { error } = await supabase.auth.signOut()
     if (error) throw error
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, loginWithPassword, signUp, loginWithGoogle, logout }}>
+    <AuthContext.Provider value={{
+      user,
+      loading,
+      isPasswordRecovery,
+      loginWithPassword,
+      signUp,
+      loginWithGoogle,
+      requestPasswordReset,
+      updatePassword,
+      clearPasswordRecovery,
+      logout,
+    }}>
       {!loading && children}
     </AuthContext.Provider>
   )

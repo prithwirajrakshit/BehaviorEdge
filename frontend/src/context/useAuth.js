@@ -9,9 +9,13 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey)
 export const AuthContext = createContext({
   user: null,
   loading: true,
+  isPasswordRecovery: false,
   loginWithPassword: async () => {},
   signUp: async () => {},
   loginWithGoogle: async () => {},
+  requestPasswordReset: async () => {},
+  updatePassword: async () => {},
+  clearPasswordRecovery: () => {},
   logout: async () => {},
 })
 
