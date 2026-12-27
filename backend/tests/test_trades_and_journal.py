@@ -558,6 +558,12 @@ class TestTradesAndJournal(unittest.TestCase):
         self.assertEqual(len(history), 4)
         self.assertEqual(history[0]["content"], "I feel frustrated after that loss on gold.")
 
+    def test_voice_prompt_explicitly_allows_hindi_and_bengali(self):
+        prompt = build_system_prompt([], None, mode="voice")
+        self.assertIn("Hindi", prompt)
+        self.assertIn("Bengali", prompt)
+        self.assertIn("Ignore any earlier messages", prompt)
+
     def test_tts_prefers_sarvam_and_selects_language_and_gender(self):
         from types import SimpleNamespace
         from routers.coach import synthesize_voice_audio

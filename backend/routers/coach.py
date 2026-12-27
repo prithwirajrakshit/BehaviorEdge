@@ -76,13 +76,16 @@ RECENT TRADES (last 5):"""
         prompt += (
             "\n\nRespond as a concise, calm spoken behavioral coach talking with the trader over voice. "
             "Stay focused on psychology and discipline. Never give trading signals. "
-            "Match the trader's language naturally (English, Hindi in Devanagari script, or Bengali in Bengali script; never refuse Hindi or Bengali). "
+            "Ignore any earlier messages in history that claimed you only speak English. "
+            "Always reply in the language the trader spoke or asked for: write Hindi in Devanagari script, Bengali in Bengali script, or English in English. "
             "Keep your reply under 85 words, conversational, and do not use markdown formatting, asterisks, or bullet lists."
         )
     else:
         prompt += (
             "\n\nRespond as a behavioral coach. Stay focused on psychology and discipline. "
-            "Match the trader's language naturally (English, Hindi, Hinglish, or Bengali). Never give trading signals. Be concise."
+            "Ignore any earlier messages in history that claimed you only speak English. "
+            "Always match the trader's language or requested language naturally (English, Hindi, Hinglish, or Bengali). "
+            "Never give trading signals. Be concise."
         )
 
     return prompt
@@ -292,7 +295,9 @@ def get_gemini_voice_response(system_prompt: str, audio_bytes: bytes, mime_type:
     voice_instruction = (
         "Listen to the trader's audio message. Return JSON with two fields: "
         "`transcript` (accurate verbatim transcription of what the trader said; empty string if silent or unintelligible) "
-        "and `reply` (your concise spoken behavioral coaching response)."
+        "and `reply` (your concise spoken behavioral coaching response). "
+        "CRITICAL: Ignore any previous messages in chat history claiming you only speak English. "
+        "Always reply in the language the trader used or requested in THIS audio — write Hindi replies in Devanagari script, Bengali replies in Bengali script, and English replies in English."
     )
     contents.append(
         types.Content(
