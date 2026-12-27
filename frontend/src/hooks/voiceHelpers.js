@@ -8,11 +8,11 @@ export const PREFERRED_AUDIO_MIME_TYPES = [
 export const DEFAULT_COACH_VOICE = 'jarvis'
 
 export const JARVIS_VOICES = [
-  { id: 'jarvis', label: 'Jarvis · British (Ryan)' },
-  { id: 'us_andrew', label: 'Andrew · Natural US' },
-  { id: 'in_prabhat', label: 'Prabhat · Indian Male' },
-  { id: 'in_neerja', label: 'Neerja · Indian Female' },
-  { id: 'us_ava', label: 'Ava · Natural US' },
+  { id: 'jarvis', label: 'Jarvis · British' },
+  { id: 'in_prabhat', label: 'Charon · Indian Male' },
+  { id: 'in_neerja', label: 'Kore · Indian Female' },
+  { id: 'us_andrew', label: 'Fenrir · Natural US' },
+  { id: 'us_ava', label: 'Puck · Sharp US' },
 ]
 
 export function normalizeSavedVoice(saved) {
@@ -26,7 +26,7 @@ export function normalizeSavedVoice(saved) {
   return JARVIS_VOICES.some((v) => v.id === mapped) ? mapped : DEFAULT_COACH_VOICE
 }
 
-/** Decode base64 audio payload into bytes for Blob URL playback. */
+/** Decode base64 audio payload into bytes for Web Audio / Blob URL playback. */
 export function decodeBase64Audio(base64) {
   if (!base64 || typeof base64 !== 'string') return null
   const binary = atob(base64)
@@ -35,16 +35,6 @@ export function decodeBase64Audio(base64) {
     bytes[i] = binary.charCodeAt(i)
   }
   return bytes
-}
-
-/** Strip markdown tokens so speech synthesis reads responses naturally. */
-export function cleanTextForSpeech(text) {
-  if (!text) return ''
-  return String(text)
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/[`*_~#>]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
 }
 
 /** Format recording elapsed seconds as M:SS. */
@@ -64,15 +54,4 @@ export function getAudioFileExtension(mimeType) {
   if (normalized === 'audio/mpeg' || normalized === 'audio/mp3') return 'mp3'
   if (normalized === 'audio/aac') return 'aac'
   return 'webm'
-}
-
-/** Prefer a calm natural English voice when available in the browser. */
-export function pickPreferredVoice(voices) {
-  if (!Array.isArray(voices) || voices.length === 0) return null
-  const naturalEnglish = voices.find(
-    (v) => /^en[-_](GB|US|AU)/i.test(v?.lang || '')
-      && /(Natural|Google|Daniel|Ryan|Libby|Aria|Guy|Online)/i.test(v?.name || ''),
-  )
-  if (naturalEnglish) return naturalEnglish
-  return voices.find((v) => /^en/i.test(v?.lang || '')) || voices[0] || null
 }

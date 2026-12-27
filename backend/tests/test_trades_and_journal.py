@@ -508,7 +508,7 @@ class TestTradesAndJournal(unittest.TestCase):
 
     @patch(
         "routers.coach.synthesize_voice_audio",
-        return_value=("//MkZA==", "audio/mpeg", "edge-tts"),
+        return_value=("UklGRg==", "audio/wav", "gemini-tts"),
     )
     @patch(
         "routers.coach.get_gemini_voice_response",
@@ -530,9 +530,9 @@ class TestTradesAndJournal(unittest.TestCase):
         self.assertEqual(body["user_message"]["content"], "I feel frustrated after that loss on gold.")
         self.assertEqual(body["assistant_message"]["role"], "assistant")
         self.assertIn("Step back", body["assistant_message"]["content"])
-        self.assertEqual(body["audio_base64"], "//MkZA==")
-        self.assertEqual(body["audio_mime_type"], "audio/mpeg")
-        self.assertEqual(body["audio_source"], "edge-tts")
+        self.assertEqual(body["audio_base64"], "UklGRg==")
+        self.assertEqual(body["audio_mime_type"], "audio/wav")
+        self.assertEqual(body["audio_source"], "gemini-tts")
         mock_voice.assert_called_once()
         self.assertEqual(mock_voice.call_args.args[2], "audio/webm")
         mock_tts.assert_called_once_with(
@@ -557,13 +557,31 @@ class TestTradesAndJournal(unittest.TestCase):
         self.assertEqual(len(history), 4)
         self.assertEqual(history[0]["content"], "I feel frustrated after that loss on gold.")
 
-    def test_tts_falls_back_from_edge_to_gemini(self):
+    def test_tts_falls_back_across_gemini_models_with_same_accent(self):
+        from types import SimpleNamespace
         from routers.coach import synthesize_voice_audio
-        with patch("routers.coach._synthesize_with_edge_tts", return_value=(None, None, None)), \
-             patch("routers.coach._synthesize_with_gemini_tts", return_value=("UklGRg==", "audio/wav", "gemini-tts")) as gem_tts:
-            b64, mime, src = synthesize_voice_audio("Stay calm", "jarvis")
-            self.assertEqual((b64, mime, src), ("UklGRg==", "audio/wav", "gemini-tts"))
-            gem_tts.assert_called_once_with("Stay calm", "Charon")
+
+        ok_resp = SimpleNamespace(
+            candidates=[
+                SimpleNamespace(
+                    content=SimpleNamespace(
+                        parts=[SimpleNamespace(inline_data=SimpleNamespace(data=b"RIFFdata", mime_type="audio/wav"))]
+                    )
+                )
+            ]
+        )
+        fake_client = MagicMock()
+        fake_client.models.generate_content.side_effect = [RuntimeError("503 busy"), ok_resp]
+
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), \
+             patch("routers.coach.genai.Client", return_value=fake_client):
+            b64, mime, src = synthesize_voice_audio("Stay calm", "in_prabhat")
+            self.assertEqual((mime, src), ("audio/wav", "gemini-tts"))
+            self.assertIsNotNone(b64)
+            self.assertEqual(fake_client.models.generate_content.call_count, 2)
+            second_call_cfg = fake_client.models.generate_content.call_args_list[1].kwargs["config"]
+            self.assertEqual(second_call_cfg.speech_config.language_code, "en-IN")
+            self.assertEqual(second_call_cfg.speech_config.voice_config.prebuilt_voice_config.voice_name, "Charon")
 
     def test_pcm_audio_is_wrapped_with_wav_header(self):
         from routers.coach import _ensure_playable_audio

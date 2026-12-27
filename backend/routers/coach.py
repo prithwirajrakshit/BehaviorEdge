@@ -12,7 +12,6 @@ from google.genai import types
 from dotenv import load_dotenv
 import base64
 import datetime
-import edge_tts
 import io
 import json
 import logging
@@ -95,19 +94,27 @@ ALLOWED_AUDIO_MIME_TYPES = {
     "audio/x-wav",
     "audio/aac",
 }
-TTS_MODEL = os.getenv("GEMINI_TTS_MODEL", "gemini-3.8-flash-lite-tts")
+CHAT_MODELS = (
+    os.getenv("GEMINI_CHAT_MODEL", "gemini-2.5-flash"),
+    "gemini-2.5-flash-lite",
+)
+TTS_MODELS = (
+    os.getenv("GEMINI_TTS_MODEL", "gemini-3.8-flash-lite-tts"),
+    "gemini-3.8-flash-tts",
+    "gemini-2.5-flash-preview-tts",
+)
 DEFAULT_TTS_VOICE = "jarvis"
 VOICE_PRESETS = {
-    "jarvis": {"edge": "en-GB-RyanNeural", "gemini": "Charon"},
-    "us_andrew": {"edge": "en-US-AndrewMultilingualNeural", "gemini": "Fenrir"},
-    "in_prabhat": {"edge": "en-IN-PrabhatNeural", "gemini": "Charon"},
-    "in_neerja": {"edge": "en-IN-NeerjaNeural", "gemini": "Kore"},
-    "us_ava": {"edge": "en-US-AvaMultilingualNeural", "gemini": "Puck"},
+    "jarvis": {"voice": "Charon", "language_code": "en-GB"},
+    "us_andrew": {"voice": "Fenrir", "language_code": "en-US"},
+    "in_prabhat": {"voice": "Charon", "language_code": "en-IN"},
+    "in_neerja": {"voice": "Kore", "language_code": "en-IN"},
+    "us_ava": {"voice": "Puck", "language_code": "en-US"},
     # Legacy saved voice keys
-    "Charon": {"edge": "en-GB-RyanNeural", "gemini": "Charon"},
-    "Fenrir": {"edge": "en-US-AndrewMultilingualNeural", "gemini": "Fenrir"},
-    "Kore": {"edge": "en-IN-NeerjaNeural", "gemini": "Kore"},
-    "Puck": {"edge": "en-US-AvaMultilingualNeural", "gemini": "Puck"},
+    "Charon": {"voice": "Charon", "language_code": "en-GB"},
+    "Fenrir": {"voice": "Fenrir", "language_code": "en-US"},
+    "Kore": {"voice": "Kore", "language_code": "en-IN"},
+    "Puck": {"voice": "Puck", "language_code": "en-US"},
 }
 logger = logging.getLogger("behavioredge.coach")
 
@@ -135,65 +142,47 @@ def _ensure_playable_audio(raw_bytes: bytes, mime_type: str) -> Tuple[bytes, str
     return raw_bytes, clean_mime
 
 
-def _synthesize_with_edge_tts(text: str, edge_voice: str) -> Tuple[Optional[str], Optional[str], Optional[str]]:
-    """Synthesize fast, realistic neural MP3 speech via edge-tts."""
-    try:
-        comm = edge_tts.Communicate(text, edge_voice)
-        audio_bytes = b"".join(chunk["data"] for chunk in comm.stream_sync() if chunk.get("type") == "audio")
-        if audio_bytes:
-            return base64.b64encode(audio_bytes).decode("ascii"), "audio/mpeg", "edge-tts"
-    except Exception as exc:
-        logger.warning("edge-tts failed (%s); trying Gemini TTS fallback.", exc)
-    return None, None, None
-
-
-def _synthesize_with_gemini_tts(text: str, gemini_voice: str) -> Tuple[Optional[str], Optional[str], Optional[str]]:
-    """Fallback neural speech generation using Gemini TTS."""
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not api_key:
-        return None, None, None
-
-    try:
-        client = genai.Client(api_key=api_key)
-        response = client.models.generate_content(
-            model=TTS_MODEL,
-            contents=text,
-            config=types.GenerateContentConfig(
-                response_modalities=["AUDIO"],
-                speech_config=types.SpeechConfig(
-                    voice_config=types.VoiceConfig(
-                        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=gemini_voice)
-                    )
-                ),
-            ),
-        )
-        candidates = getattr(response, "candidates", None) or []
-        content = getattr(candidates[0], "content", None) if candidates else None
-        parts = getattr(content, "parts", None) or []
-        for part in parts:
-            inline = getattr(part, "inline_data", None)
-            if inline and getattr(inline, "data", None):
-                audio_bytes, out_mime = _ensure_playable_audio(inline.data, getattr(inline, "mime_type", "audio/wav"))
-                return base64.b64encode(audio_bytes).decode("ascii"), out_mime, "gemini-tts"
-    except Exception as exc:
-        logger.warning("Gemini TTS fallback failed; client will use browser speech: %s", exc)
-    return None, None, None
-
-
 def synthesize_voice_audio(
     text: str,
     voice_name: str = DEFAULT_TTS_VOICE,
 ) -> Tuple[Optional[str], Optional[str], Optional[str]]:
-    """Generate realistic neural voice audio (edge-tts primary, Gemini TTS fallback)."""
+    """Generate neural speech using Gemini TTS models with locked voice and accent."""
     clean_text = (text or "").strip()
-    if not clean_text:
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not clean_text or not api_key:
         return None, None, None
 
     preset = VOICE_PRESETS.get(voice_name, VOICE_PRESETS[DEFAULT_TTS_VOICE])
-    b64, mime, source = _synthesize_with_edge_tts(clean_text, preset["edge"])
-    if b64:
-        return b64, mime, source
-    return _synthesize_with_gemini_tts(clean_text, preset["gemini"])
+    client = genai.Client(api_key=api_key)
+
+    for model_name in TTS_MODELS:
+        try:
+            tts_input = f"Say: {clean_text}" if model_name == "gemini-2.5-flash-preview-tts" else clean_text
+            response = client.models.generate_content(
+                model=model_name,
+                contents=tts_input,
+                config=types.GenerateContentConfig(
+                    response_modalities=["AUDIO"],
+                    speech_config=types.SpeechConfig(
+                        language_code=preset["language_code"],
+                        voice_config=types.VoiceConfig(
+                            prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=preset["voice"])
+                        ),
+                    ),
+                ),
+            )
+            candidates = getattr(response, "candidates", None) or []
+            content = getattr(candidates[0], "content", None) if candidates else None
+            parts = getattr(content, "parts", None) or []
+            for part in parts:
+                inline = getattr(part, "inline_data", None)
+                if inline and getattr(inline, "data", None):
+                    audio_bytes, out_mime = _ensure_playable_audio(inline.data, getattr(inline, "mime_type", "audio/wav"))
+                    return base64.b64encode(audio_bytes).decode("ascii"), out_mime, "gemini-tts"
+        except Exception as exc:
+            logger.warning("Gemini TTS model %s failed (%s); trying fallback.", model_name, exc)
+
+    return None, None, None
 
 
 def _load_coach_context(db: Session, user_id: int):
@@ -251,44 +240,53 @@ def get_gemini_voice_response(system_prompt: str, audio_bytes: bytes, mime_type:
         )
     )
 
-    try:
-        response = client.models.generate_content(
-            model="gemini-2.5-flash",
-            config=types.GenerateContentConfig(
-                system_instruction=system_prompt,
-                response_mime_type="application/json",
-                response_schema=VoiceTurnOutput,
-            ),
-            contents=contents,
-        )
-        return _parse_voice_payload(getattr(response, "text", "") or "")
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Voice coaching request failed: {str(e)}")
+    last_error = None
+    for model_name in CHAT_MODELS:
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                config=types.GenerateContentConfig(
+                    system_instruction=system_prompt,
+                    response_mime_type="application/json",
+                    response_schema=VoiceTurnOutput,
+                ),
+                contents=contents,
+            )
+            return _parse_voice_payload(getattr(response, "text", "") or "")
+        except Exception as exc:
+            last_error = exc
+            logger.warning("Voice coach model %s failed (%s); trying fallback.", model_name, exc)
+
+    raise HTTPException(status_code=502, detail=f"Voice coaching request failed: {str(last_error)}")
+
 
 def get_gemini_response(system_prompt: str, user_message: str, history=None):
-    try:
-        api_key = os.getenv("GEMINI_API_KEY")
-        if not api_key:
-            return "AI Coach unavailable: No API key configured."
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        return "AI Coach unavailable: No API key configured."
 
-        client = genai.Client(api_key=api_key)
-        contents = []
-        if history:
-            for msg in history[-6:]:
-                role = "user" if msg.role == "user" else "model"
-                contents.append(types.Content(role=role, parts=[types.Part(text=msg.content)]))
-        contents.append(types.Content(role="user", parts=[types.Part(text=user_message)]))
+    client = genai.Client(api_key=api_key)
+    contents = []
+    if history:
+        for msg in history[-6:]:
+            role = "user" if msg.role == "user" else "model"
+            contents.append(types.Content(role=role, parts=[types.Part(text=msg.content)]))
+    contents.append(types.Content(role="user", parts=[types.Part(text=user_message)]))
 
-        response = client.models.generate_content(
-            model="gemini-2.5-flash",
-            config=types.GenerateContentConfig(system_instruction=system_prompt),
-            contents=contents,
-        )
-        return response.text
-    except Exception as e:
-        return f"AI Coach unavailable: {str(e)}"
+    last_error = None
+    for model_name in CHAT_MODELS:
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                config=types.GenerateContentConfig(system_instruction=system_prompt),
+                contents=contents,
+            )
+            return response.text
+        except Exception as exc:
+            last_error = exc
+            logger.warning("Coach chat model %s failed (%s); trying fallback.", model_name, exc)
+
+    return f"AI Coach unavailable: {str(last_error)}"
 
 @router.post("/pre-trade", response_model=PreTradeResponse)
 def pre_trade_check(data: PreTradeRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { sendMessage, sendVoiceMessage, getChatHistory, clearChatHistory } from '../api/client'
-import { Send, Trash2, Brain, Mic, Square, Volume2, VolumeX, X } from 'lucide-react'
+import { Send, Trash2, Brain, Mic, Square, Volume2, VolumeX, X, Play } from 'lucide-react'
 import { useVoiceCoach } from '../hooks/useVoiceCoach'
 import { JARVIS_VOICES, formatRecordingTime, getAudioFileExtension } from '../hooks/voiceHelpers'
 
@@ -25,6 +25,7 @@ export default function AICoach() {
     audioLevel,
     isSpeaking,
     speakingLabel,
+    pendingAudio,
     voiceReplyEnabled,
     voiceName,
     micError,
@@ -34,6 +35,7 @@ export default function AICoach() {
     stopRecording,
     cancelRecording,
     speakReply,
+    playPendingAudio,
     stopSpeaking,
     toggleVoiceReply,
     selectVoice,
@@ -90,7 +92,7 @@ export default function AICoach() {
         userMsg,
         assistantMsg,
       ])
-      speakReply(assistantMsg.content, {
+      speakReply({
         base64: audioBase64,
         mimeType: audioMimeType,
         source: audioSource,
@@ -277,6 +279,25 @@ export default function AICoach() {
             color: 'var(--text-primary)', cursor: 'pointer', fontFamily: 'JetBrains Mono', fontSize: '0.65rem',
           }}>
             <Square size={10} fill="currentColor" /> Stop
+          </button>
+        </div>
+      )}
+
+      {pendingAudio && !isSpeaking && (
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          padding: '8px 14px', borderRadius: 10, marginBottom: 10,
+          background: 'var(--accent-dim)', border: '1px solid rgba(124,58,237,0.35)',
+        }}>
+          <span style={{ fontFamily: 'JetBrains Mono', fontSize: '0.7rem', color: 'var(--text-primary)' }}>
+            Neural voice reply ready
+          </span>
+          <button onClick={playPendingAudio} style={{
+            display: 'flex', alignItems: 'center', gap: 6, padding: '5px 12px', borderRadius: 6,
+            background: 'linear-gradient(135deg, #6d28d9, #7c3aed)', border: 'none',
+            color: '#fff', cursor: 'pointer', fontFamily: 'JetBrains Mono', fontSize: '0.68rem',
+          }}>
+            <Play size={11} fill="currentColor" /> Play Reply
           </button>
         </div>
       )}

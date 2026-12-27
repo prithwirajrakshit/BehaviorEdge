@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   PREFERRED_AUDIO_MIME_TYPES,
-  cleanTextForSpeech,
   decodeBase64Audio,
   normalizeSavedVoice,
-  pickPreferredVoice,
 } from './voiceHelpers'
 
 const VOICE_STORAGE_KEY = 'be_coach_voice'
@@ -15,8 +13,8 @@ function loadSavedVoice() {
 }
 
 /**
- * Manages microphone capture (MediaRecorder + live audio level),
- * autoplay-unlocked Web Audio playback for neural TTS, and browser fallback.
+ * Manages microphone capture (MediaRecorder + live audio level) and
+ * autoplay-safe Web Audio neural voice playback without robotic OS speech fallbacks.
  */
 export function useVoiceCoach() {
   const [isRecording, setIsRecording] = useState(false)
@@ -24,6 +22,7 @@ export function useVoiceCoach() {
   const [audioLevel, setAudioLevel] = useState(0)
   const [isSpeaking, setIsSpeaking] = useState(false)
   const [speakingLabel, setSpeakingLabel] = useState('')
+  const [pendingAudio, setPendingAudio] = useState(null)
   const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(true)
   const [voiceName, setVoiceName] = useState(loadSavedVoice)
   const [micError, setMicError] = useState('')
@@ -122,12 +121,10 @@ export function useVoiceCoach() {
   const stopSpeaking = useCallback(() => {
     playbackGenRef.current += 1
     cleanupAudioPlayback()
-    if (typeof window !== 'undefined' && window.speechSynthesis) {
-      window.speechSynthesis.cancel()
-    }
     if (mountedRef.current) {
       setIsSpeaking(false)
       setSpeakingLabel('')
+      setPendingAudio(null)
     }
   }, [cleanupAudioPlayback])
 
@@ -145,9 +142,6 @@ export function useVoiceCoach() {
       if (playbackCtxRef.current) {
         playbackCtxRef.current.close().catch(() => {})
         playbackCtxRef.current = null
-      }
-      if (typeof window !== 'undefined' && window.speechSynthesis) {
-        window.speechSynthesis.cancel()
       }
     }
   }, [cleanupAudioPlayback, cleanupMedia])
@@ -266,127 +260,108 @@ export function useVoiceCoach() {
     recorder.stop()
   }, [cleanupMedia])
 
-  const speakWithBrowserTTS = useCallback((text) => {
-    if (typeof window === 'undefined' || !window.speechSynthesis) return
-    const clean = cleanTextForSpeech(text)
-    if (!clean) return
+  const playNeuralAudio = useCallback(async (bytes, mimeType, label, playGen) => {
+    const ctx = playbackCtxRef.current || unlockAudio()
+    if (ctx) {
+      try {
+        if (ctx.state === 'suspended') await ctx.resume()
+        const rawBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+        const decoded = await ctx.decodeAudioData(rawBuffer)
+        if (!mountedRef.current || playbackGenRef.current !== playGen) return true
 
-    window.speechSynthesis.cancel()
-    const utterance = new SpeechSynthesisUtterance(clean)
-    const preferredVoice = pickPreferredVoice(window.speechSynthesis.getVoices())
-    if (preferredVoice) utterance.voice = preferredVoice
-    utterance.rate = 1.02
-    utterance.pitch = 0.96
-
-    utterance.onstart = () => {
-      if (mountedRef.current) {
+        const source = ctx.createBufferSource()
+        source.buffer = decoded
+        source.connect(ctx.destination)
+        sourceNodeRef.current = source
+        source.onended = () => {
+          if (sourceNodeRef.current === source) sourceNodeRef.current = null
+          if (mountedRef.current && playbackGenRef.current === playGen) {
+            setIsSpeaking(false)
+            setSpeakingLabel('')
+          }
+        }
         setIsSpeaking(true)
-        setSpeakingLabel('Device fallback voice speaking…')
-      }
-    }
-    utterance.onend = () => {
-      if (mountedRef.current) {
-        setIsSpeaking(false)
-        setSpeakingLabel('')
-      }
-    }
-    utterance.onerror = () => {
-      if (mountedRef.current) {
-        setIsSpeaking(false)
-        setSpeakingLabel('')
+        setSpeakingLabel(label)
+        source.start(0)
+        return true
+      } catch {
+        cleanupAudioPlayback()
       }
     }
 
-    window.speechSynthesis.speak(utterance)
-  }, [])
+    if (typeof Audio !== 'undefined') {
+      try {
+        const blob = new Blob([bytes], { type: mimeType || 'audio/wav' })
+        const url = URL.createObjectURL(blob)
+        const audio = new Audio(url)
+        audioUrlRef.current = url
+        audioElementRef.current = audio
 
-  const speakReply = useCallback(async (text, audioData = null) => {
+        audio.onplay = () => {
+          if (mountedRef.current && playbackGenRef.current === playGen) {
+            setIsSpeaking(true)
+            setSpeakingLabel(label)
+          }
+        }
+        audio.onended = () => {
+          cleanupAudioPlayback()
+          if (mountedRef.current && playbackGenRef.current === playGen) {
+            setIsSpeaking(false)
+            setSpeakingLabel('')
+          }
+        }
+        audio.onerror = () => {
+          cleanupAudioPlayback()
+          if (mountedRef.current && playbackGenRef.current === playGen) {
+            setIsSpeaking(false)
+            setSpeakingLabel('')
+            setPendingAudio({ bytes, mimeType, label })
+          }
+        }
+
+        await audio.play()
+        return true
+      } catch {
+        cleanupAudioPlayback()
+      }
+    }
+
+    return false
+  }, [cleanupAudioPlayback, unlockAudio])
+
+  const speakReply = useCallback(async (audioData = null) => {
     if (!voiceReplyEnabled) return
     stopSpeaking()
     const playGen = playbackGenRef.current
 
-    if (audioData?.base64) {
-      const bytes = decodeBase64Audio(audioData.base64)
-      const label = audioData.source === 'gemini-tts'
-        ? 'BehaviorEdge Gemini Voice speaking…'
-        : 'BehaviorEdge Neural Voice speaking…'
-
-      if (bytes && bytes.length > 0) {
-        // 1. Prefer Web Audio API on the unlocked AudioContext (immune to async autoplay timeouts)
-        const ctx = playbackCtxRef.current || unlockAudio()
-        if (ctx) {
-          try {
-            if (ctx.state === 'suspended') await ctx.resume()
-            const rawBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
-            const decoded = await ctx.decodeAudioData(rawBuffer)
-            if (!mountedRef.current || playbackGenRef.current !== playGen) return
-
-            const source = ctx.createBufferSource()
-            source.buffer = decoded
-            source.connect(ctx.destination)
-            sourceNodeRef.current = source
-            source.onended = () => {
-              if (sourceNodeRef.current === source) {
-                sourceNodeRef.current = null
-              }
-              if (mountedRef.current && playbackGenRef.current === playGen) {
-                setIsSpeaking(false)
-                setSpeakingLabel('')
-              }
-            }
-            setIsSpeaking(true)
-            setSpeakingLabel(label)
-            source.start(0)
-            return
-          } catch {
-            cleanupAudioPlayback()
-          }
-        }
-
-        // 2. Secondary HTMLAudioElement attempt before device TTS fallback
-        if (typeof Audio !== 'undefined') {
-          try {
-            const blob = new Blob([bytes], { type: audioData.mimeType || 'audio/mpeg' })
-            const url = URL.createObjectURL(blob)
-            const audio = new Audio(url)
-            audioUrlRef.current = url
-            audioElementRef.current = audio
-
-            audio.onplay = () => {
-              if (mountedRef.current && playbackGenRef.current === playGen) {
-                setIsSpeaking(true)
-                setSpeakingLabel(label)
-              }
-            }
-            audio.onended = () => {
-              cleanupAudioPlayback()
-              if (mountedRef.current && playbackGenRef.current === playGen) {
-                setIsSpeaking(false)
-                setSpeakingLabel('')
-              }
-            }
-            audio.onerror = () => {
-              cleanupAudioPlayback()
-              if (mountedRef.current && playbackGenRef.current === playGen) {
-                setIsSpeaking(false)
-                setSpeakingLabel('')
-                speakWithBrowserTTS(text)
-              }
-            }
-
-            await audio.play()
-            return
-          } catch {
-            cleanupAudioPlayback()
-          }
-        }
+    if (!audioData?.base64) {
+      if (mountedRef.current) {
+        setMicError('Voice audio is temporarily busy — text response saved above.')
       }
+      return
     }
 
-    if (mountedRef.current && playbackGenRef.current === playGen) {
-      speakWithBrowserTTS(text)
+    const bytes = decodeBase64Audio(audioData.base64)
+    if (!bytes || bytes.length === 0) return
+
+    const label = 'BehaviorEdge Neural Voice speaking…'
+    const played = await playNeuralAudio(bytes, audioData.mimeType || 'audio/wav', label, playGen)
+    if (!played && mountedRef.current && playbackGenRef.current === playGen) {
+      setPendingAudio({ bytes, mimeType: audioData.mimeType || 'audio/wav', label })
     }
-  }, [cleanupAudioPlayback, speakWithBrowserTTS, stopSpeaking, unlockAudio, voiceReplyEnabled])
+  }, [playNeuralAudio, stopSpeaking, voiceReplyEnabled])
+
+  const playPendingAudio = useCallback(async () => {
+    if (!pendingAudio) return
+    const { bytes, mimeType, label } = pendingAudio
+    unlockAudio()
+    stopSpeaking()
+    const playGen = playbackGenRef.current
+    const played = await playNeuralAudio(bytes, mimeType, label, playGen)
+    if (!played && mountedRef.current) {
+      setMicError('Browser blocked audio playback. Check your device audio settings.')
+    }
+  }, [pendingAudio, playNeuralAudio, stopSpeaking, unlockAudio])
 
   const toggleVoiceReply = useCallback(() => {
     setVoiceReplyEnabled((prev) => {
@@ -411,6 +386,7 @@ export function useVoiceCoach() {
     audioLevel,
     isSpeaking,
     speakingLabel,
+    pendingAudio,
     voiceReplyEnabled,
     voiceName,
     micError,
@@ -420,6 +396,7 @@ export function useVoiceCoach() {
     stopRecording,
     cancelRecording,
     speakReply,
+    playPendingAudio,
     stopSpeaking,
     toggleVoiceReply,
     selectVoice,
