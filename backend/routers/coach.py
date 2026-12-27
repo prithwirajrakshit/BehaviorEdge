@@ -1,8 +1,8 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 from database import get_db
 from models import ChatMessage, Trade, JournalTrade, Profile, User
-from schemas import ChatMessageCreate, ChatMessageOut
+from schemas import ChatMessageCreate, ChatMessageOut, VoiceCoachResponse
 from dependencies import get_current_user
 from scoring import get_emotion_risk
 from typing import List
@@ -11,7 +11,9 @@ from google import genai
 from google.genai import types
 from dotenv import load_dotenv
 import datetime
+import json
 import os
+import re
 
 load_dotenv()
 
@@ -65,10 +67,106 @@ RECENT TRADES (last 5):"""
         prompt += "\n\nTrader is about to enter a trade. Assess their psychological readiness based on their current state and history. Be direct and specific. Max 120 words."
     elif mode == "post_trade":
         prompt += "\n\nTrader just completed a trade. Give specific behavioral feedback. Be firm but constructive. Max 120 words."
+    elif mode == "voice":
+        prompt += (
+            "\n\nRespond as a concise, calm spoken behavioral coach talking with the trader over voice. "
+            "Stay focused on psychology and discipline. Never give trading signals. "
+            "Keep your reply under 85 words, conversational, and do not use markdown formatting, asterisks, or bullet lists."
+        )
     else:
         prompt += "\n\nRespond as a behavioral coach. Stay focused on psychology and discipline. Never give trading signals. Be concise."
 
     return prompt
+
+
+MAX_VOICE_BYTES = 5 * 1024 * 1024  # 5 MB
+ALLOWED_AUDIO_MIME_TYPES = {
+    "audio/webm",
+    "audio/ogg",
+    "audio/mp4",
+    "audio/mpeg",
+    "audio/mp3",
+    "audio/wav",
+    "audio/x-wav",
+    "audio/aac",
+}
+
+
+class VoiceTurnOutput(BaseModel):
+    transcript: str
+    reply: str
+
+
+def _load_coach_context(db: Session, user_id: int):
+    trades = db.query(Trade).filter(Trade.user_id == user_id).order_by(Trade.timestamp.asc()).all()
+    journal_trades = db.query(JournalTrade).filter(JournalTrade.user_id == user_id).order_by(JournalTrade.date.asc(), JournalTrade.id.asc()).all()
+    profile = db.query(Profile).filter(Profile.user_id == user_id).first()
+    history = db.query(ChatMessage).filter(ChatMessage.user_id == user_id).order_by(ChatMessage.id.desc()).limit(10).all()
+    return trades, journal_trades, profile, list(reversed(history))
+
+
+def _parse_voice_payload(raw_text: str) -> dict:
+    cleaned = (raw_text or "").strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", cleaned, flags=re.IGNORECASE | re.DOTALL).strip()
+    try:
+        parsed = json.loads(cleaned)
+        if isinstance(parsed, dict):
+            return {
+                "transcript": str(parsed.get("transcript", "")).strip(),
+                "reply": str(parsed.get("reply", "")).strip(),
+            }
+    except (ValueError, TypeError):
+        pass
+    return {
+        "transcript": "[Voice message]" if cleaned else "",
+        "reply": cleaned,
+    }
+
+
+def get_gemini_voice_response(system_prompt: str, audio_bytes: bytes, mime_type: str, history=None) -> dict:
+    """Send user audio directly to Gemini and return structured transcript + spoken reply."""
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise HTTPException(status_code=503, detail="AI Coach unavailable: No API key configured.")
+
+    client = genai.Client(api_key=api_key)
+    contents = []
+    if history:
+        for msg in history[-6:]:
+            role = "user" if msg.role == "user" else "model"
+            contents.append(types.Content(role=role, parts=[types.Part(text=msg.content)]))
+
+    voice_instruction = (
+        "Listen to the trader's audio message. Return JSON with two fields: "
+        "`transcript` (accurate verbatim transcription of what the trader said; empty string if silent or unintelligible) "
+        "and `reply` (your concise spoken behavioral coaching response)."
+    )
+    contents.append(
+        types.Content(
+            role="user",
+            parts=[
+                types.Part.from_bytes(data=audio_bytes, mime_type=mime_type),
+                types.Part(text=voice_instruction),
+            ],
+        )
+    )
+
+    try:
+        response = client.models.generate_content(
+            model="gemini-2.5-flash",
+            config=types.GenerateContentConfig(
+                system_instruction=system_prompt,
+                response_mime_type="application/json",
+                response_schema=VoiceTurnOutput,
+            ),
+            contents=contents,
+        )
+        return _parse_voice_payload(getattr(response, "text", "") or "")
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Voice coaching request failed: {str(e)}")
 
 def get_gemini_response(system_prompt: str, user_message: str, history=None):
     try:
@@ -155,11 +253,7 @@ def pre_trade_check(data: PreTradeRequest, user: User = Depends(get_current_user
 
 @router.post("/chat", response_model=ChatMessageOut)
 def chat(data: ChatMessageCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    trades = db.query(Trade).filter(Trade.user_id == user.id).order_by(Trade.timestamp.asc()).all()
-    journal_trades = db.query(JournalTrade).filter(JournalTrade.user_id == user.id).order_by(JournalTrade.date.asc(), JournalTrade.id.asc()).all()
-    profile = db.query(Profile).filter(Profile.user_id == user.id).first()
-    history = db.query(ChatMessage).filter(ChatMessage.user_id == user.id).order_by(ChatMessage.id.desc()).limit(10).all()
-    history = list(reversed(history))
+    trades, journal_trades, profile, history = _load_coach_context(db, user.id)
 
     save_user_msg = ChatMessage(user_id=user.id, role="user", content=data.content)
     db.add(save_user_msg)
@@ -173,6 +267,44 @@ def chat(data: ChatMessageCreate, user: User = Depends(get_current_user), db: Se
     db.commit()
     db.refresh(save_ai_msg)
     return save_ai_msg
+
+
+@router.post("/voice", response_model=VoiceCoachResponse)
+def voice_chat(
+    audio: UploadFile = File(...),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    raw_type = audio.content_type or "audio/webm"
+    mime_type = raw_type.split(";")[0].strip().lower()
+    if mime_type not in ALLOWED_AUDIO_MIME_TYPES:
+        raise HTTPException(status_code=400, detail=f"Unsupported audio format: {mime_type}")
+
+    audio_bytes = audio.file.read(MAX_VOICE_BYTES + 1)
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="Audio recording is empty.")
+    if len(audio_bytes) > MAX_VOICE_BYTES:
+        raise HTTPException(status_code=413, detail="Audio recording exceeds the 5 MB limit.")
+
+    trades, journal_trades, profile, history = _load_coach_context(db, user.id)
+    system = build_system_prompt(trades, profile, journal_trades=journal_trades, mode="voice")
+    result = get_gemini_voice_response(system, audio_bytes, mime_type, history)
+
+    transcript = result.get("transcript", "").strip()
+    reply = result.get("reply", "").strip()
+    if not transcript:
+        raise HTTPException(status_code=400, detail="Could not hear clear speech. Please try again.")
+    if not reply:
+        reply = "I heard you. Could you repeat what you want me to review?"
+
+    user_msg = ChatMessage(user_id=user.id, role="user", content=transcript)
+    ai_msg = ChatMessage(user_id=user.id, role="assistant", content=reply)
+    db.add(user_msg)
+    db.add(ai_msg)
+    db.commit()
+    db.refresh(user_msg)
+    db.refresh(ai_msg)
+    return VoiceCoachResponse(user_message=user_msg, assistant_message=ai_msg)
 
 @router.get("/history", response_model=List[ChatMessageOut])
 def get_history(user: User = Depends(get_current_user), db: Session = Depends(get_db)):

@@ -26,6 +26,7 @@ export const getTrades = () => api.get('/trades/')
 
 // AI Coach
 export const sendMessage = (data) => api.post('/coach/chat', data)
+export const sendVoiceMessage = (formData) => api.post('/coach/voice', formData)
 export const getChatHistory = () => api.get('/coach/history')
 export const clearChatHistory = () => api.delete('/coach/history')
 

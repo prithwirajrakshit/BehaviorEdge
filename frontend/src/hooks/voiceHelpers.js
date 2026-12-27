@@ -1,0 +1,46 @@
+export const PREFERRED_AUDIO_MIME_TYPES = [
+  'audio/webm;codecs=opus',
+  'audio/webm',
+  'audio/mp4',
+  'audio/ogg;codecs=opus',
+]
+
+/** Strip markdown tokens so speech synthesis reads responses naturally. */
+export function cleanTextForSpeech(text) {
+  if (!text) return ''
+  return String(text)
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[`*_~#>]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** Format recording elapsed seconds as M:SS. */
+export function formatRecordingTime(seconds) {
+  const safe = Math.max(0, Math.floor(Number(seconds) || 0))
+  const mins = Math.floor(safe / 60)
+  const secs = safe % 60
+  return `${mins}:${secs.toString().padStart(2, '0')}`
+}
+
+/** Derive a matching filename extension from a MediaRecorder MIME type. */
+export function getAudioFileExtension(mimeType) {
+  const normalized = (mimeType || '').split(';')[0].trim().toLowerCase()
+  if (normalized === 'audio/mp4') return 'mp4'
+  if (normalized === 'audio/ogg') return 'ogg'
+  if (normalized === 'audio/wav' || normalized === 'audio/x-wav') return 'wav'
+  if (normalized === 'audio/mpeg' || normalized === 'audio/mp3') return 'mp3'
+  if (normalized === 'audio/aac') return 'aac'
+  return 'webm'
+}
+
+/** Prefer a calm natural English voice when available in the browser. */
+export function pickPreferredVoice(voices) {
+  if (!Array.isArray(voices) || voices.length === 0) return null
+  const naturalEnglish = voices.find(
+    (v) => /^en[-_](GB|US|AU)/i.test(v?.lang || '')
+      && /(Natural|Google|Daniel|Ryan|Libby|Aria|Guy|Online)/i.test(v?.name || ''),
+  )
+  if (naturalEnglish) return naturalEnglish
+  return voices.find((v) => /^en/i.test(v?.lang || '')) || voices[0] || null
+}

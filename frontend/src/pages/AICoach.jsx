@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
-import { sendMessage, getChatHistory, clearChatHistory } from '../api/client'
-import { Send, Trash2, Brain } from 'lucide-react'
+import { sendMessage, sendVoiceMessage, getChatHistory, clearChatHistory } from '../api/client'
+import { Send, Trash2, Brain, Mic, Square, Volume2, VolumeX, X } from 'lucide-react'
+import { useVoiceCoach } from '../hooks/useVoiceCoach'
+import { formatRecordingTime, getAudioFileExtension } from '../hooks/voiceHelpers'
 
 const QUICK_PROMPTS = [
   "What patterns do you see in my trades?",
@@ -13,10 +15,28 @@ export default function AICoach() {
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
+  const [voiceProcessing, setVoiceProcessing] = useState(false)
   const bottomRef = useRef(null)
 
+  const {
+    isVoiceSupported,
+    isRecording,
+    recordingSeconds,
+    audioLevel,
+    isSpeaking,
+    voiceReplyEnabled,
+    micError,
+    setMicError,
+    startRecording,
+    stopRecording,
+    cancelRecording,
+    speakReply,
+    stopSpeaking,
+    toggleVoiceReply,
+  } = useVoiceCoach()
+
   useEffect(() => { getChatHistory().then(r => setMessages(r.data)) }, [])
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages])
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages, loading])
 
   const send = async (text) => {
     const msg = text || input.trim()
@@ -32,7 +52,47 @@ export default function AICoach() {
     setLoading(false)
   }
 
-  const clear = async () => { await clearChatHistory(); setMessages([]) }
+  const sendVoiceTurn = async () => {
+    if (loading) return
+    const audioBlob = await stopRecording()
+    if (!audioBlob || audioBlob.size < 100) {
+      setMicError('Recording was too short. Hold a brief pause before tapping send.')
+      return
+    }
+
+    setMicError('')
+    setVoiceProcessing(true)
+    setLoading(true)
+    const tempId = Date.now()
+    setMessages((prev) => [...prev, { role: 'user', content: 'Listening to voice note…', id: tempId }])
+
+    try {
+      const ext = getAudioFileExtension(audioBlob.type)
+      const formData = new FormData()
+      formData.append('audio', audioBlob, `voice.${ext}`)
+      const res = await sendVoiceMessage(formData)
+      const { user_message: userMsg, assistant_message: assistantMsg } = res.data
+      setMessages((prev) => [
+        ...prev.filter((m) => m.id !== tempId),
+        userMsg,
+        assistantMsg,
+      ])
+      speakReply(assistantMsg.content)
+    } catch (err) {
+      setMessages((prev) => prev.filter((m) => m.id !== tempId))
+      const detail = err?.response?.data?.detail || 'Voice coaching request failed. Check your connection or API key.'
+      setMicError(detail)
+    } finally {
+      setLoading(false)
+      setVoiceProcessing(false)
+    }
+  }
+
+  const clear = async () => {
+    stopSpeaking()
+    await clearChatHistory()
+    setMessages([])
+  }
 
   return (
     <div style={{ maxWidth: '100%', display: 'flex', flexDirection: 'column', height: 'calc(100vh - 80px)' }}>
@@ -44,17 +104,36 @@ export default function AICoach() {
             AI Behavioral Coach
           </h2>
         </div>
-        <button onClick={clear} style={{
-          display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8,
-          background: 'transparent', border: '1px solid var(--border)', cursor: 'pointer',
-          fontFamily: 'JetBrains Mono', fontSize: '0.7rem', color: 'var(--text-secondary)',
-          transition: 'all 0.15s',
-        }}
-          onMouseEnter={e => { e.currentTarget.style.borderColor = 'rgba(244,63,94,0.3)'; e.currentTarget.style.color = 'var(--red)'; e.currentTarget.style.background = 'var(--red-glow)' }}
-          onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.color = 'var(--text-secondary)'; e.currentTarget.style.background = 'transparent' }}
-        >
-          <Trash2 size={12} /> Clear History
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button
+            onClick={toggleVoiceReply}
+            title={voiceReplyEnabled ? 'Mute spoken replies' : 'Enable spoken replies'}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 6, padding: '8px 12px', borderRadius: 8,
+              background: voiceReplyEnabled ? 'var(--accent-dim)' : 'transparent',
+              border: `1px solid ${voiceReplyEnabled ? 'rgba(124,58,237,0.35)' : 'var(--border)'}`,
+              cursor: 'pointer',
+              fontFamily: 'JetBrains Mono', fontSize: '0.7rem',
+              color: voiceReplyEnabled ? 'var(--accent-light)' : 'var(--text-secondary)',
+              transition: 'all 0.15s',
+            }}
+          >
+            {voiceReplyEnabled ? <Volume2 size={13} /> : <VolumeX size={13} />}
+            {voiceReplyEnabled ? 'Voice On' : 'Voice Off'}
+          </button>
+
+          <button onClick={clear} style={{
+            display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8,
+            background: 'transparent', border: '1px solid var(--border)', cursor: 'pointer',
+            fontFamily: 'JetBrains Mono', fontSize: '0.7rem', color: 'var(--text-secondary)',
+            transition: 'all 0.15s',
+          }}
+            onMouseEnter={e => { e.currentTarget.style.borderColor = 'rgba(244,63,94,0.3)'; e.currentTarget.style.color = 'var(--red)'; e.currentTarget.style.background = 'var(--red-glow)' }}
+            onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.color = 'var(--text-secondary)'; e.currentTarget.style.background = 'transparent' }}
+          >
+            <Trash2 size={12} /> Clear History
+          </button>
+        </div>
       </div>
 
       {/* Messages */}
@@ -133,19 +212,144 @@ export default function AICoach() {
         ))}
       </div>
 
-      {/* Input */}
-      <div style={{ display: 'flex', gap: 10 }}>
-        <input value={input} onChange={e => setInput(e.target.value)}
-          onKeyDown={e => e.key === 'Enter' && !e.shiftKey && send()}
-          placeholder="Ask your behavioral coach..."
-          className="input-field" style={{ flex: 1 }} />
-        <button onClick={() => send()} disabled={loading || !input.trim()}
-          className="btn-primary" style={{ padding: '12px 20px', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Send size={14} />
-        </button>
-      </div>
+      {/* Voice Status / Error Strip */}
+      {isSpeaking && (
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          padding: '8px 14px', borderRadius: 10, marginBottom: 10,
+          background: 'var(--accent-dim)', border: '1px solid rgba(124,58,237,0.3)',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 3, height: 14 }}>
+              {[0, 1, 2, 3].map((bar) => (
+                <div key={bar} style={{
+                  width: 3, borderRadius: 2, background: 'var(--accent-light)',
+                  animation: `jarvisBar 0.8s ${bar * 0.15}s ease-in-out infinite`,
+                }} />
+              ))}
+            </div>
+            <span style={{ fontFamily: 'JetBrains Mono', fontSize: '0.7rem', color: 'var(--accent-light)' }}>
+              BehaviorEdge AI speaking…
+            </span>
+          </div>
+          <button onClick={stopSpeaking} style={{
+            display: 'flex', alignItems: 'center', gap: 5, padding: '4px 10px', borderRadius: 6,
+            background: 'rgba(124,58,237,0.18)', border: '1px solid rgba(124,58,237,0.35)',
+            color: 'var(--text-primary)', cursor: 'pointer', fontFamily: 'JetBrains Mono', fontSize: '0.65rem',
+          }}>
+            <Square size={10} fill="currentColor" /> Stop
+          </button>
+        </div>
+      )}
 
-      <style>{`@keyframes bounce { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-4px)} }`}</style>
+      {micError && (
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          padding: '8px 14px', borderRadius: 10, marginBottom: 10,
+          background: 'var(--red-glow)', border: '1px solid rgba(244,63,94,0.28)',
+          fontFamily: 'JetBrains Mono', fontSize: '0.7rem', color: 'var(--red)',
+        }}>
+          <span>{micError}</span>
+          <button onClick={() => setMicError('')} style={{ background: 'none', border: 'none', color: 'var(--red)', cursor: 'pointer', padding: 2, display: 'flex' }}>
+            <X size={13} />
+          </button>
+        </div>
+      )}
+
+      {/* Input / Live Voice HUD */}
+      {isRecording ? (
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14,
+          padding: '10px 14px', borderRadius: 14,
+          background: 'var(--bg-elevated)',
+          border: '1px solid var(--border-bright)',
+          boxShadow: `0 0 ${16 + Math.round(audioLevel * 22)}px rgba(124,58,237,${(0.18 + audioLevel * 0.25).toFixed(2)})`,
+          transition: 'box-shadow 0.08s ease-out',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            {/* Jarvis Orb */}
+            <div style={{
+              width: 34, height: 34, borderRadius: '50%',
+              background: 'linear-gradient(135deg, #6d28d9, #a855f7)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              transform: `scale(${(1 + audioLevel * 0.35).toFixed(2)})`,
+              transition: 'transform 0.07s ease-out',
+              boxShadow: `0 0 ${10 + Math.round(audioLevel * 18)}px rgba(167,139,250,0.65)`,
+            }}>
+              <Mic size={15} color="#fff" />
+            </div>
+            <div>
+              <div style={{ fontFamily: 'Inter', fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                Listening…
+              </div>
+              <div style={{ fontFamily: 'JetBrains Mono', fontSize: '0.66rem', color: 'var(--accent-light)' }}>
+                {formatRecordingTime(recordingSeconds)} · Tap send when finished
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button onClick={cancelRecording} title="Cancel recording" style={{
+              display: 'flex', alignItems: 'center', gap: 5, padding: '10px 12px', borderRadius: 10,
+              background: 'transparent', border: '1px solid var(--border)', color: 'var(--text-secondary)',
+              cursor: 'pointer', fontFamily: 'JetBrains Mono', fontSize: '0.7rem',
+            }}>
+              <X size={14} /> Cancel
+            </button>
+            <button onClick={sendVoiceTurn} className="btn-primary" style={{
+              padding: '10px 18px', display: 'flex', alignItems: 'center', gap: 8, borderRadius: 10,
+            }}>
+              <Send size={14} /> Send
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', gap: 10 }}>
+          <input value={input} onChange={e => setInput(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && !e.shiftKey && send()}
+            placeholder={voiceProcessing ? 'Analyzing your voice message…' : 'Ask your behavioral coach or tap the mic…'}
+            disabled={loading}
+            className="input-field" style={{ flex: 1 }} />
+          <button
+            onClick={startRecording}
+            disabled={loading || !isVoiceSupported}
+            title={isVoiceSupported ? 'Talk to BehaviorEdge AI' : 'Voice recording is not supported in this browser'}
+            style={{
+              padding: '12px 15px', borderRadius: 12,
+              background: 'var(--bg-elevated)',
+              border: '1px solid var(--border-bright)',
+              color: loading || !isVoiceSupported ? 'var(--text-muted)' : 'var(--accent-light)',
+              cursor: loading || !isVoiceSupported ? 'not-allowed' : 'pointer',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              transition: 'all 0.15s',
+            }}
+            onMouseEnter={e => {
+              if (!loading && isVoiceSupported) {
+                e.currentTarget.style.background = 'var(--accent-dim)'
+                e.currentTarget.style.borderColor = 'var(--accent)'
+              }
+            }}
+            onMouseLeave={e => {
+              e.currentTarget.style.background = 'var(--bg-elevated)'
+              e.currentTarget.style.borderColor = 'var(--border-bright)'
+            }}
+          >
+            <Mic size={16} />
+          </button>
+          <button onClick={() => send()} disabled={loading || !input.trim()}
+            className="btn-primary" style={{ padding: '12px 20px', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Send size={14} />
+          </button>
+        </div>
+      )}
+
+      <style>{`
+        @keyframes bounce { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-4px)} }
+        @keyframes jarvisBar {
+          0%, 100% { height: 4px; opacity: 0.6; }
+          50% { height: 14px; opacity: 1; }
+        }
+      `}</style>
     </div>
   )
 }

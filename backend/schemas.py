@@ -156,6 +156,10 @@ class ChatMessageOut(BaseModel):
     class Config:
         from_attributes = True
 
+class VoiceCoachResponse(BaseModel):
+    user_message: ChatMessageOut
+    assistant_message: ChatMessageOut
+
 # ── Rules ─────────────────────────────────
 class RuleCreate(BaseModel):
     rule_text: SanitizedStr

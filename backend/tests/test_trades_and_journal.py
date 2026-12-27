@@ -506,6 +506,73 @@ class TestTradesAndJournal(unittest.TestCase):
                 self.assertEqual(after_clear.json(), [])
                 self.assertEqual(mock_get.call_count, 1)
 
+    @patch(
+        "routers.coach.get_gemini_voice_response",
+        return_value={
+            "transcript": "I feel frustrated after that loss on gold.",
+            "reply": "Step back for ten minutes and follow your daily loss rule.",
+        },
+    )
+    def test_voice_coach_saves_transcript_and_reply(self, mock_voice):
+        res = self.client.post(
+            "/coach/voice",
+            headers=self.headers,
+            files={"audio": ("voice.webm", b"webm-audio-bytes", "audio/webm;codecs=opus")},
+        )
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body["user_message"]["role"], "user")
+        self.assertEqual(body["user_message"]["content"], "I feel frustrated after that loss on gold.")
+        self.assertEqual(body["assistant_message"]["role"], "assistant")
+        self.assertIn("Step back", body["assistant_message"]["content"])
+        mock_voice.assert_called_once()
+        self.assertEqual(mock_voice.call_args.args[2], "audio/webm")
+
+        history = self.client.get("/coach/history", headers=self.headers).json()
+        self.assertEqual(len(history), 2)
+        self.assertEqual(history[0]["content"], "I feel frustrated after that loss on gold.")
+
+    def test_voice_coach_validates_audio_and_transcript(self):
+        # Unsupported MIME type
+        bad_mime = self.client.post(
+            "/coach/voice",
+            headers=self.headers,
+            files={"audio": ("note.txt", b"hello", "text/plain")},
+        )
+        self.assertEqual(bad_mime.status_code, 400)
+
+        # Empty file
+        empty = self.client.post(
+            "/coach/voice",
+            headers=self.headers,
+            files={"audio": ("empty.webm", b"", "audio/webm")},
+        )
+        self.assertEqual(empty.status_code, 400)
+
+        # Oversized file (> 5 MB)
+        too_big = self.client.post(
+            "/coach/voice",
+            headers=self.headers,
+            files={"audio": ("big.webm", b"a" * (5 * 1024 * 1024 + 1), "audio/webm")},
+        )
+        self.assertEqual(too_big.status_code, 413)
+
+        # Silent / unintelligible transcript returned by Gemini
+        with patch("routers.coach.get_gemini_voice_response", return_value={"transcript": "", "reply": ""}):
+            silent = self.client.post(
+                "/coach/voice",
+                headers=self.headers,
+                files={"audio": ("silence.webm", b"1234", "audio/webm")},
+            )
+            self.assertEqual(silent.status_code, 400)
+
+        # Missing auth
+        no_auth = self.client.post(
+            "/coach/voice",
+            files={"audio": ("voice.webm", b"1234", "audio/webm")},
+        )
+        self.assertIn(no_auth.status_code, (401, 403))
+
 
 if __name__ == "__main__":
     unittest.main()
