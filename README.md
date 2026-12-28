@@ -1,178 +1,126 @@
-# BehaviorEdge — AI-Based Behavioral Risk Regulation Platform for Traders
+# BehaviorEdge — AI Behavioral Risk Regulation Platform for Traders
 
-BehaviorEdge is a premium, full-stack trading journal and behavioral analytics dashboard. It monitors trading discipline, detects biases, provides AI-driven coaching (via Google Gemini API), and regulates risk parameters dynamically.
+BehaviorEdge is a full-stack trading psychology journal and behavioral risk regulation platform. It enforces pre-trade discipline gates, scores emotional and risk adherence, syncs trade history atomically across behavioral and journal analytics, and provides multilingual text and voice AI coaching.
 
 ---
 
-## 🏗️ Architecture Overview
-
-The system is built as a decoupled full-stack application:
+## Architecture Overview
 
 ```mermaid
 graph TD
-    A[React Client] <-->|HTTP / CORS| B[FastAPI Server]
-    B <-->|SQLAlchemy ORM| C[PostgreSQL Database]
-    B <-->|API Calls| D[Google Gemini generative AI]
-    B <-->|SMTP Client| E[Mail Server]
+    A["React Client (Vercel)"] <-->|"HTTPS JSON / Bearer JWT"| B["FastAPI API (Render)"]
+    A <-->|"Auth / OAuth / Recovery"| S["Supabase Auth"]
+    B <-->|"SQLAlchemy ORM"| C["Supabase PostgreSQL"]
+    B <-->|"JWKS / Token Grant"| S
+    B <-->|"Chat & Voice Audio"| D["Google Gemini API"]
+    B <-->|"Multilingual Neural TTS"| V["Sarvam AI API"]
+    B <-->|"Shared 6h Feed Cache"| F["Forex Factory JSON Feed"]
+    B <-.->|"Optional Cache / Rate Limits"| R["Redis (In-Memory Fallback)"]
 ```
 
-### 1. Frontend Client
-* **Tech Stack:** React 19, Vite, Tailwind CSS, Lucide Icons, Recharts, PapaParse, SheetJS (`xlsx`).
-* **Key Components:**
-  * **Dashboard:** Core performance cards, streaks, win-rate, profit factor, and interactive Recharts performance curves.
-  * **Trade Logger / Workspace:** Table with multi-faceted advanced search filters (Markets, Outcome, Direction, Sessions, Date range) and direct Excel/CSV statement imports.
-  * **AI Coach:** Interactive chat console powered by Generative AI analyzing your emotional context and discipline records.
-  * **Profile & Risk Profile Settings:** Core parameters configuration (capital, max daily loss, style, confluence model weights).
-
-### 2. Backend API Server
-* **Tech Stack:** FastAPI, Uvicorn, SQLAlchemy ORM, Pydantic validations, Python-jose (JWT), Passlib (Bcrypt), Python-multipart (FileUploads).
-* **Core Modules:**
-  * `auth.py`: JWT-based user signups, logins, and OTP email forgot password reset flows.
-  * `trades.py` & `journal_trades.py`: Dual-synchronized trade management.
-  * `profile.py`: Profile updates, location/twitter metadata, and static avatar file uploads.
-  * `scoring.py`: Algorithmic evaluation of discipline score, Risk Discipline Index (RDI), Emotional Volatility Index (EVI), and cognitive biases.
-
-### 3. Production Hosting & Deployment
-* **Frontend Client**: Hosted on **Vercel** (`behavior-edge.vercel.app`).
-* **Backend API Server**: Hosted on **Render** (`behavioredge.onrender.com`), Python/Uvicorn runtime.
-* **Database**: Hosted on **Supabase Postgres** (Mumbai region `ap-south-1`) via Transaction Pooler (`port: 6543`).
+### Stack Summary
+- **Frontend Client (`frontend/`, hosted on `behavior-edge.vercel.app`):** React 19, Vite 7, Tailwind CSS 4, Lucide React, Recharts, PapaParse, SheetJS (`xlsx`), `@supabase/supabase-js`, Axios.
+- **Backend API (`backend/`, hosted on `behavioredge.onrender.com`):** FastAPI, Uvicorn, SQLAlchemy 2 ORM, Pydantic v2, `python-jose` (ES256/RS256 JWKS + HS256 JWT), `passlib` (`Argon2id` + legacy `bcrypt`), `httpx`, `google-genai`, `GZipMiddleware`.
+- **Database & Auth:** Supabase Auth (Email/Password, Google OAuth, native recovery links, server-side username sign-in) + Supabase PostgreSQL (`ap-south-1`, with local SQLite fallback in dev/tests).
 
 ---
 
-## 🗄️ Database Models & Relationships
+## Core Features
 
-All tables are managed programmatically via SQLAlchemy and synchronized using auto-migrations on system startup:
+### 1. Authentication, Profile & Security
+- **Supabase Hybrid Auth (`backend/dependencies.py`, `backend/routers/auth.py`):**
+  - Sign-up preserves chosen usernames via Supabase `user_metadata.username` during automatic local user provisioning and case-insensitive username deduplication.
+  - Username sign-in runs server-side via `POST /auth/username-login` (exchanging credentials with Supabase Auth without exposing user email addresses to unauthenticated callers).
+  - Profile password updates (`Profile.jsx`) verify current credentials and update Supabase Auth directly.
+  - Local auth fallback endpoints hash passwords with **Argon2id** (`$argon2id$`) and automatically upgrade legacy `bcrypt` hashes on login.
+- **Abuse & API Protection (`backend/main.py`, `backend/redis_client.py`):**
+  - Sliding-window IP rate limiting on auth endpoints (`10 req/min`) and AI Coach endpoints (`/coach/chat`, `/coach/voice`, `/coach/pre-trade` at `15 req/min`), with Redis support and automatic in-memory fallback.
+  - `CORSMiddleware` wraps security middleware so `429` rate-limit responses carry proper CORS headers and `Retry-After`.
+  - Per-user+IP 5-attempt login lockout (`15 minutes`) using rightmost proxy-safe IP resolution (`get_client_ip`).
+- **Trader Profile (`Profile.jsx`, `backend/routers/profile.py`):**
+  - Editable session username, bio, trading experience level, risk settings (`capital`, `risk_percent`, `daily_max_loss`, `trading_style`), and `320px` client-resized WebP/JPEG avatars stored as data URLs in PostgreSQL with `onError` initials fallback across Profile and Sidebar `SESSION`.
 
-```mermaid
-classDiagram
-    class User {
-        +int id
-        +str username
-        +str email
-        +str password_hash
-        +str avatar_url
-        +str otp_code
-        +datetime otp_expires_at
-    }
-    class Profile {
-        +int id
-        +int user_id
-        +float capital
-        +float risk_percent
-        +float daily_max_loss
-        +str trading_style
-    }
-    class Trade {
-        +int id
-        +int user_id
-        +float capital
-        +float planned_risk
-        +float actual_risk
-        +str emotion_before
-        +str emotion_after
-        +float pnl_amount
-        +float discipline_score
-    }
-    class JournalTrade {
-        +int id
-        +int user_id
-        +str pair_instrument
-        +str date
-        +str market
-        +str direction
-        +float pnl_usd
-        +float fee_usd
-        +float net_pnl_usd
-        +str notes
-    }
-    class JournalRuleCheck {
-        +int id
-        +int trade_id
-        +int rule_id
-        +bool was_followed
-        +str date
-    }
-    class Rule {
-        +int id
-        +int user_id
-        +str rule_text
-        +str category
-        +bool is_active
-    }
+### 2. Pre-Trade Gate & Behavioral Scoring (`TradeLogger.jsx`, `backend/scoring.py`)
+- Evaluates active trading rules checklist, emotional risk tier, confidence (`1–10`), revenge-trading urge, daily max-loss status, and 2-consecutive-loss cooldown before unlocking trade entry.
+- Computes Risk Deviation Index (**RDI**), Emotional Volatility Index (**EVI**), rolling 20-trade **Discipline Score**, and behavioral bias flags (`Revenge Trading`, `Overconfidence`, `Emotional Risk`, `Overtrading`).
+- Journal and Pre-Trade Gate saves, edits, rule compliance checks, and deletes run in single atomic database transactions (`journal_trades.py`, `trades.py`, `journal_elements.py`).
 
-    User "1" --> "1" Profile : Has
-    User "1" --> "many" Trade : Logs
-    User "1" --> "many" JournalTrade : Journals
-    User "1" --> "many" Rule : Configures
-    JournalTrade "1" --> "many" JournalRuleCheck : Triggers
-    Rule "1" --> "many" JournalRuleCheck : Validates
+### 3. Trading Journal Workspace (`JournalWorkspace.jsx`)
+- **Trades Log & Statement Importer (`AllTradesTable.jsx`):** Multi-filter trade table with paginated directory, CSV export, optimistic delete/clear-all, Delta Exchange `.csv` import, and Dhan `.xls`/`.xlsx` importer with proportional segment fee distribution (`Equity`, `Futures & Options`, `Commodities`, `Currency`).
+- **Add / Edit Trade (`AddTradeForm.jsx`):** Weighted confluence scoring, mistake tracking, signed `Actual R:R` (`computeActualRR`) calculated from the trader's planned risk while preserving historical R:R on edit, and atomic rule-check compliance submission.
+- **Analytics & Planning Views:** Performance Dashboard (`DashboardView.jsx` drawdown, cumulative/daily PnL, session win rates, setup breakdown), `MistakesView`, `RulesView` (optimistic toggle/delete), `GoalsView`, `WeeklyCalendar`, `WeeklyReview`, `GalleryView` (lazy-loaded screenshots), `CalculatorView` (asset-aware lot/contract sizing for Forex, Gold, Crypto), and `FFCalendarView` (IST/EST conversion backed by a shared global 6-hour Forex Factory feed cache).
+
+### 4. AI Behavioral & Voice Coach (`AICoach.jsx`, `useVoiceCoach.js`, `backend/routers/coach.py`)
+- Grounded in the trader's live profile, behavioral `Trade` metrics, and recent `JournalTrade` setups/mistakes/R:R.
+- **Multilingual Voice + Text:** Accepts recorded audio (`audio/webm`, `ogg`, `mp4`, `mpeg`, `wav`, `aac` up to 5 MB), transcribes and responds via Gemini (`gemini-2.5-flash` with fallback models) in English, Hindi, Hinglish, or Bengali, and synthesizes natural Male/Female speech via **Sarvam AI** (`bulbul:v3`) with Gemini neural TTS fallback.
+- Includes skeleton history loading, autoplay-unlocked Web Audio playback, and tap-to-play mobile fallback.
+
+---
+
+## Database Schema (`backend/models.py`)
+
+Managed by SQLAlchemy ORM with startup schema column migrations in `backend/main.py`:
+
+| Table | Purpose |
+|---|---|
+| `users` | Account identity, `supabase_id`, `avatar_url`, profile bio/links, optional local hash & OTP fields |
+| `profiles` | Capital, risk percentage per trade, daily max loss, trading style |
+| `trades` | Behavioral risk ledger (`rdi`, `evi`, `discipline_score`, `violations`, linked `journal_trade_id`) |
+| `journal_trades` | Detailed execution log (`pair_instrument`, setups, confluences, mistakes, fees, net PnL, R:R) |
+| `rules` | User-defined trading rules, active state, `times_checked`, `times_broken` |
+| `journal_rule_checks` | Per-trade rule compliance audit rows (`trade_id`, `rule_id`, `was_followed`) |
+| `chat_messages` | AI Behavioral & Voice Coach conversation history |
+| `journal_daily_notes` | Daily pre-market bias, key levels, post-session reflection |
+| `journal_weekly_goals` | Weekly P&L/win-rate targets, lessons, and review status |
+| `journal_account_balances` | Account balance snapshots over time |
+| `journal_market_events` | Synced Forex Factory weekly macro calendar + user custom events |
+
+---
+
+## Local Development & Verification
+
+### 1. Backend Setup (`backend/`)
+```bash
+cd backend
+python -m venv venv
+venv\Scripts\activate      # Windows
+# source venv/bin/activate # macOS/Linux
+pip install -r requirements.txt
+uvicorn main:app --reload
 ```
 
----
+Required / supported backend environment variables (`backend/.env` or hosting provider):
+- `DATABASE_URL` — PostgreSQL connection string (defaults to local SQLite `sqlite:///./behavioredge.db` if omitted)
+- `ENV` — `development` or `production`
+- `SECRET_KEY` — JWT signing key (required when `ENV=production`)
+- `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_JWT_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`
+- `GEMINI_API_KEY` — Google Gemini API key for chat, pre-trade gate, voice coaching, and fallback TTS
+- `SARVAM_API_KEY` — Sarvam AI key for natural English/Hindi/Bengali voice synthesis
+- `REDIS_URL` — Optional Redis URL for shared rate limiting and calendar feed caching (falls back to in-memory/file storage)
+- `GOOGLE_CLIENT_ID`, `RESEND_API_KEY` — Optional Google token / legacy email config
 
-## 🌟 Key Features & Custom Implementations
+Run backend unit & API tests (isolated temp SQLite + mocked external APIs):
+```bash
+cd backend
+.\venv\Scripts\python.exe -m unittest discover -s tests -v
+```
 
-### 1. Proportional Dhan Excel P&L Importer
-* **File:** `AllTradesTable.jsx`
-* Enables direct drag-and-drop / selector uploading of binary `.xls` and `.xlsx` Profit & Loss statements exported from Dhan broker.
-* **Proportional Charges Distribution:** Extracts the segment-level `Total Charges` (brokerage, GST, STT, exchange fees, stamp duty) from the sheet's top summary block. Automatically counts trades parsed under each segment (Equity, F&O, Commodities) and divides total charges equally as a negative `fee_usd` per trade, keeping Net PnL and outcome status 100% accurate.
+### 2. Frontend Setup (`frontend/`)
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
-### 2. Dual-Sync Delete Mechanism
-* **Files:** `journal_trades.py` & `trades.py`
-* Resolves the "deleted trades reappear" sync loop. Now, deleting a trade record from the Journal (`journal_trades` table) automatically identifies and sweeps the corresponding entry in the core platform `trades` table. This prevents the retroactive trade book importer from re-creating the log on subsequent listings.
+Frontend environment variables (`frontend/.env`):
+- `VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY` — Supabase project credentials for browser auth
+- `VITE_GOOGLE_CLIENT_ID` — Google OAuth client ID
+- `VITE_API_BASE` — Optional backend override (defaults to `http://localhost:8000` on localhost and `https://behavioredge.onrender.com` otherwise)
 
-### 3. Password Reset OTP Flow
-* **File:** `auth.py`
-* A robust, double-verification forgotten password reset flow. Generates a secure, cryptographically random 6-digit numeric OTP with a 15-minute expiration period, emails it securely to the user via a Resend / SMTP service, validates the token, and updates password hashes safely using Bcrypt.
-
-### 4. Layout & Stacking Context Upgrades
-* **Files:** `index.css`, `Profile.jsx`, `AllTradesTable.jsx`
-* Implemented clean flex containers, touch scroll locks (`touch-action: pan-y`), and standardized viewport heights (`min-h-screen`) to prevent content overflows on small mobile screens.
-* Modals utilize elevated stacking contexts (`z-index: 50+`) to guarantee click intercepts are not blocked by underlying relative components.
-
----
-
-## 🚀 How to Run the Project Locally
-
-### 1. Backend Server Setup
-1. Navigate to the backend directory:
-   ```bash
-   cd backend
-   ```
-2. Create and activate a Python virtual environment:
-   ```bash
-   python -m venv venv
-   venv\Scripts\activate   # Windows
-   source venv/bin/activate  # macOS/Linux
-   ```
-3. Install required packages:
-   ```bash
-   pip install -r requirements.txt
-   ```
-4. Create a `.env` file in the `backend/` directory:
-   ```env
-   DATABASE_URL=postgresql://postgres:<password>@localhost:5432/behavioredge
-   SECRET_KEY=<your-jwt-secret>
-   GEMINI_API_KEY=<your-gemini-api-key>
-   RESEND_API_KEY=<your-resend-api-key> # Optional, falls back to SMTP console log
-   ```
-5. Run the server:
-   ```bash
-   uvicorn main:app --reload
-   ```
-   The backend will be running at `http://localhost:8000`. API documentation is available at `http://localhost:8000/docs`.
-
-### 2. Frontend Client Setup
-1. Navigate to the frontend directory:
-   ```bash
-   cd ../frontend
-   ```
-2. Install npm dependencies:
-   ```bash
-   npm install
-   ```
-3. Run the development server:
-   ```bash
-   npm run dev
-   ```
-   The application will be accessible at `http://localhost:5173`.
+Run frontend tests, linter, and production build:
+```bash
+cd frontend
+npm test -- --run
+npm run lint
+npm run build
+```
